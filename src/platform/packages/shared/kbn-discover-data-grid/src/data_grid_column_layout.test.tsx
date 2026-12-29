@@ -155,6 +155,20 @@ describe('DataGrid column layout', () => {
       expect(getColumnLayout().columns).toBe('300px 500px');
     });
 
+    it('keeps the width where the pointer is released, even without a move before the release', async () => {
+      const user = userEvent.setup();
+      const onColumnResize = jest.fn();
+      renderGrid({ onColumnResize });
+
+      await user.pointer([
+        { keys: '[MouseLeft>]', target: getResizeHandle('name'), coords: { clientX: 240 } },
+        { keys: '[/MouseLeft]', target: getResizeHandle('name'), coords: { clientX: 300 } },
+      ]);
+
+      expect(getColumnLayout().columns).toBe('300px 500px');
+      expect(onColumnResize.mock.calls).toEqual([[{ columnId: 'name', width: 300 }]]);
+    });
+
     it('lets a drag leave the computed bounds, down to the resize minimum', async () => {
       const user = userEvent.setup();
       renderGrid();
@@ -268,6 +282,45 @@ describe('DataGrid column layout', () => {
 
       const rendered = [...screen.getByRole('grid').querySelectorAll('[data-resize-handle]')];
       expect(rendered.map((handle) => handle.getAttribute('data-resize-handle'))).toEqual(handles);
+    });
+  });
+
+  describe('consumer widths', () => {
+    it('reports each drag that changes a width once, in whole pixels', async () => {
+      const user = userEvent.setup();
+      const onColumnResize = jest.fn();
+      renderGrid({ onColumnResize });
+
+      await dragHandle(user, getResizeHandle('name'), 240, 300);
+      await dragHandle(user, getResizeHandle('name'), 300, 300);
+      await dragHandle(user, getResizeHandle('name'), 300, 340, { release: false });
+      dispatchPointerEvent(getResizeHandle('name'), 'pointercancel', MOUSE_POINTER_ID);
+      await dragHandle(user, getResizeHandle('value'), 800, 760.4);
+
+      expect(onColumnResize.mock.calls).toEqual([
+        [{ columnId: 'name', width: 300 }],
+        [{ columnId: 'value', width: 460 }],
+      ]);
+    });
+
+    it('keeps resized widths until new consumer widths replace them all', async () => {
+      const user = userEvent.setup();
+      const savedWidths = { name: 200 };
+      const { rerender } = renderGrid({ columnWidths: savedWidths });
+      expect(getColumnLayout().columns).toBe('200px 600px');
+
+      await dragHandle(user, getResizeHandle('name'), 200, 260);
+      await dragHandle(user, getResizeHandle('value'), 800, 700);
+      // The consumer renders again without saving the drags.
+      rerender(<FieldGrid columnWidths={savedWidths} />);
+      expect(getColumnLayout().columns).toBe('260px 440px');
+
+      rerender(<FieldGrid columnWidths={{ name: 320 }} />);
+      expect(getColumnLayout().columns).toBe('320px 480px');
+
+      // Without a width, the column returns to its sizing.
+      rerender(<FieldGrid columnWidths={{}} />);
+      expect(getColumnLayout().columns).toBe('240px 560px');
     });
   });
 

@@ -681,4 +681,74 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
     expect(screen.getByTestId('dscGridSelectDoc-bergen')).toBeChecked();
     expect(getSelectedDocNr()).toBe(1);
   });
+
+  describe('column widths', () => {
+    beforeAll(() => {
+      // JSDOM has no pointer capture, which keeps a drag's events on its handle in browsers.
+      Object.defineProperty(Element.prototype, 'setPointerCapture', {
+        configurable: true,
+        value: () => undefined,
+      });
+    });
+
+    afterAll(() => {
+      Reflect.deleteProperty(Element.prototype, 'setPointerCapture');
+    });
+
+    // Both control columns come first, at 32px each.
+    const getColumnWidths = () =>
+      screen.getByRole('grid').style.getPropertyValue('--kbn-data-grid-columns');
+
+    const dragColumnEdge = async (fieldName: string, distance: number) => {
+      const handle = screen
+        .getByRole('grid')
+        .querySelector<HTMLElement>(`[data-resize-handle="field:${fieldName}"]`);
+      if (!handle) {
+        throw new Error(`Expected a resize handle for field "${fieldName}".`);
+      }
+      await userEvent.pointer([
+        { keys: '[MouseLeft>]', target: handle, coords: { clientX: 0 } },
+        { target: handle, coords: { clientX: distance } },
+        { keys: '[/MouseLeft]', target: handle },
+      ]);
+    };
+
+    it('saves a resized width by field name and returns to the default on reset', async () => {
+      const onResize = jest.fn();
+      const { rerender } = renderGrid({
+        onResize,
+        settings: { columns: { bytes: { width: 120 } } },
+      });
+      await screen.findByRole('grid');
+      expect(getColumnWidths()).toBe('32px 32px 416px 120px');
+
+      await dragColumnEdge('name', 60);
+      expect(onResize.mock.calls).toEqual([[{ columnId: 'name', width: 476 }]]);
+
+      rerender({
+        onResize,
+        settings: { columns: { name: { width: 476 }, bytes: { width: 120 } } },
+      });
+      expect(getColumnWidths()).toBe('32px 32px 476px 120px');
+
+      // Discover saves a reset width as empty column settings.
+      rerender({ onResize, settings: { columns: { name: {}, bytes: { width: 120 } } } });
+      expect(getColumnWidths()).toBe('32px 32px 416px 120px');
+    });
+
+    it('starts the time column at its default width and a profile column at the profile width', async () => {
+      renderGrid({
+        dataView: dataViewMock,
+        dataSource: undefined,
+        showTimeCol: true,
+        columns: ['bytes', 'message'],
+        customGridColumnsConfiguration: {
+          bytes: ({ column }) => ({ ...column, initialWidth: column.initialWidth ?? 150 }),
+        },
+      });
+      await screen.findByRole('grid');
+
+      expect(getColumnWidths()).toBe('32px 32px 212px 150px 174px');
+    });
+  });
 });

@@ -39,6 +39,7 @@ import { useDataGridAnnouncements } from './data_grid_announcements';
 import { DataGridCell } from './data_grid_cell';
 import type { DataGridDetailsBoundary } from './data_grid_cell_details';
 import type { DataGridColumn, DataGridControlColumn } from './data_grid_column';
+import type { DataGridColumnResize, DataGridColumnWidths } from './data_grid_column_sizing';
 import {
   createDataGridControlColumn,
   getDataGridCellTextValue,
@@ -116,6 +117,8 @@ export interface DataGridProps<TRow extends object> {
   leadingControlColumns?: ReadonlyArray<DataGridControlColumn<TRow>>;
   rows: readonly TRow[];
   getRowId: (row: TRow) => string;
+  columnWidths?: DataGridColumnWidths;
+  onColumnResize?: (resize: DataGridColumnResize) => void;
   viewport?: DataGridViewport;
   initialScrollAnchor?: DataGridScrollAnchor;
   onScrollAnchorChange?: (anchor: DataGridScrollAnchor) => void;
@@ -181,6 +184,8 @@ export const DataGrid = <TRow extends object>({
   leadingControlColumns,
   rows,
   getRowId,
+  columnWidths,
+  onColumnResize,
   viewport = FILL_VIEWPORT,
   initialScrollAnchor,
   onScrollAnchorChange,
@@ -327,6 +332,8 @@ export const DataGrid = <TRow extends object>({
 
   const { getResizeHandlers, isColumnResizable, setAvailableWidth } = useDataGridColumnLayout({
     columns: allColumns,
+    columnWidths,
+    onColumnResize,
     gridRef: scrollContainerRef,
   });
 

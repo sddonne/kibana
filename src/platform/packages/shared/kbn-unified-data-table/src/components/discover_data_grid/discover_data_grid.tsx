@@ -22,6 +22,8 @@ import {
   DataGrid,
   type DataGridCellAction,
   type DataGridCellRenderContext,
+  type DataGridColumnResize,
+  type DataGridColumnWidths,
   type DataGridControlColumn,
 } from '@kbn/discover-data-grid';
 import {
@@ -32,6 +34,7 @@ import {
 import { formatFieldValueReact } from '@kbn/discover-utils/components';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import type { CellActionFieldValue } from '@kbn/cell-actions';
+import { defaultTimeColumnWidth } from '../../constants';
 import { UnifiedDataTableContext } from '../../table_context';
 import { SOURCE_COLUMN } from '../../utils/columns';
 import { CELL_CLASS } from '../../utils/get_render_cell_value';
@@ -59,6 +62,8 @@ const getDocumentId = (row: DataTableRecord) => row.id;
 // Field names can also be inherited object properties, e.g. "constructor".
 const getColumnOverride = <T,>(overrides: Record<string, T> | undefined, id: string) =>
   overrides && Object.hasOwn(overrides, id) ? overrides[id] : undefined;
+// A field can have the same name as a control column.
+const getFieldColumnId = (fieldName: string) => `field:${fieldName}`;
 const container = css({ display: 'flex', flexDirection: 'column', height: '100%' });
 
 // ES|QL can return multiple results for one document. Reserve every document ID before
@@ -113,6 +118,7 @@ interface DiscoverDataGridProps
       | 'showColumnTokens'
       | 'settings'
       | 'services'
+      | 'onResize'
     >,
     Pick<
       SourceDocumentJsonModeProps,
@@ -144,6 +150,7 @@ export const DiscoverDataGrid = ({
   jsonModeSettings,
   settings,
   services,
+  onResize,
   cellActionsTriggerId,
   cellActionsMetadata,
   cellActionsHandling,
@@ -267,7 +274,7 @@ export const DiscoverDataGrid = ({
       const columnSettings = settings?.columns?.[columnId];
       const renderer = getColumnOverride(externalCustomRenderers, columnId);
       const isSource = columnId === SOURCE_COLUMN;
-      const { display, displayAsText } = getColumnHeader({
+      const { display, displayAsText, isTimeFieldColumn } = getColumnHeader({
         columnName: columnId,
         columnDisplay: columnSettings?.display,
         dataView,
@@ -283,18 +290,22 @@ export const DiscoverDataGrid = ({
         documentsDisplayMode === 'json'
           ? undefined
           : getColumnOverride(customGridColumnsConfiguration, columnId);
+      // The saved width goes to the grid's `columnWidths`, so that resetting it returns the column to
+      // this default rather than to a width the user chose.
+      const defaultWidth =
+        isTimeFieldColumn && visibleColumns.length > 1 ? defaultTimeColumnWidth : undefined;
       const configured = configure?.({
         column: {
           id: columnId,
           display,
           displayAsText,
-          initialWidth: columnSettings?.width,
+          initialWidth: defaultWidth,
           isResizable: isInteractive,
           visibleCellActions,
         },
         headerRowHeight,
       });
-      const width = configured?.initialWidth ?? columnSettings?.width;
+      const width = configured?.initialWidth ?? defaultWidth;
       const visibleActions = configured?.visibleCellActions ?? visibleCellActions;
       const isExpandable =
         allowActions &&
@@ -397,8 +408,7 @@ export const DiscoverDataGrid = ({
         );
       };
       return columnHelper.accessor({
-        // A field can have the same name as a control column.
-        id: `field:${columnId}`,
+        id: getFieldColumnId(columnId),
         header: configured?.display ?? configured?.displayAsText ?? display ?? displayAsText,
         sizing: {
           defaultWidth: width,
@@ -462,6 +472,30 @@ export const DiscoverDataGrid = ({
     isInteractive,
   ]);
 
+  const columnWidths = useMemo((): DataGridColumnWidths => {
+    const widths: Record<string, number> = {};
+    for (const fieldName of visibleColumns) {
+      const width = getColumnOverride(settings?.columns, fieldName)?.width ?? 0;
+      if (width > 0) {
+        widths[getFieldColumnId(fieldName)] = width;
+      }
+    }
+    return widths;
+  }, [settings, visibleColumns]);
+
+  const onColumnResize = useMemo(() => {
+    if (!onResize) {
+      return undefined;
+    }
+    const fieldNames = new Map(visibleColumns.map((name) => [getFieldColumnId(name), name]));
+    return ({ columnId, width }: DataGridColumnResize) => {
+      const fieldName = fieldNames.get(columnId);
+      if (fieldName !== undefined) {
+        onResize({ columnId: fieldName, width });
+      }
+    };
+  }, [onResize, visibleColumns]);
+
   return (
     <div css={container}>
       <DataGrid
@@ -481,6 +515,8 @@ export const DiscoverDataGrid = ({
         leadingControlColumns={controls}
         rows={pageRows}
         getRowId={getRowId}
+        columnWidths={columnWidths}
+        onColumnResize={onColumnResize}
       />
       {pagination && (
         <EuiTablePagination

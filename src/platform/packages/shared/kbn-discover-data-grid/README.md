@@ -126,8 +126,7 @@ end of its header cell.
 A resized width takes precedence over the column's sizing, bounded only by a 40px minimum. The grid
 keeps resized widths itself, by column ID, for as long as it is mounted; a column that is removed
 and added back keeps its width. A drag previews its width without rendering anything and keeps it
-once the drag ends. The grid does not yet report resized widths or accept widths from its consumer,
-so it cannot save or restore them.
+once the drag ends.
 
 Keep `sizing` independent of the container's size: the grid follows its own width, so the columns do
 not need to change when their container does.
@@ -364,7 +363,6 @@ dialog first.
 
 ## Intentional initial limits
 
-This foundation slice does not yet expose sorting, pagination, keyboard column resizing, reported,
-controlled or restored column widths, a width reset, a density selector, editing, arbitrary pinning,
-trailing control columns, horizontal virtualization, external scroll ownership, or low-level body,
-row, cell, table, and virtualizer escape hatches.
+This foundation slice does not yet expose sorting, pagination, keyboard column resizing, a density
+selector, editing, arbitrary pinning, trailing control columns, horizontal virtualization, external
+scroll ownership, or low-level body, row, cell, table, and virtualizer escape hatches.

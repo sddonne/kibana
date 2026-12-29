@@ -1714,6 +1714,7 @@ const InternalUnifiedDataTable = React.forwardRef<
                 jsonModeSettings={jsonModeSettings}
                 settings={settings}
                 services={services}
+                onResize={onResize}
                 cellActionsTriggerId={cellActionsTriggerId}
                 cellActionsMetadata={allCellActionsMetadata}
                 cellActionsHandling={cellActionsHandling}
