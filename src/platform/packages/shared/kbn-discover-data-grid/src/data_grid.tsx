@@ -433,13 +433,6 @@ export const DataGrid = <TRow extends object>({
     headerStyle === 'shade' && styles.headerRowShade,
     (headerStyle === 'underline' || border === 'horizontal') && styles.headerRowUnderline,
   ];
-  const headerCellStyles = {
-    cell: styles.headerCell,
-    cellMenuOpen: styles.headerCellMenuOpen,
-    content: styles.headerContent,
-    controlCell: styles.controlHeaderCell,
-    controlContent: styles.controlHeaderContent,
-  };
   const rowStyles = [
     styles.row,
     border === 'horizontal' && styles.rowBorder,
@@ -629,7 +622,6 @@ export const DataGrid = <TRow extends object>({
                       columnIds={columnIds}
                       isHidden={isHeaderHidden}
                       isActive={column.id === activeHeaderColumnId}
-                      styles={headerCellStyles}
                       resizeHandle={
                         !isHeaderHidden &&
                         isColumnResizable(columnIndex) && (

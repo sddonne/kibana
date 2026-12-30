@@ -9,10 +9,10 @@
 
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FocusEvent, KeyboardEvent, ReactNode } from 'react';
-import type { SerializedStyles } from '@emotion/react';
-import { EuiScreenReaderOnly, keys } from '@elastic/eui';
+import { EuiScreenReaderOnly, keys, useEuiMemoizedStyles } from '@elastic/eui';
 import { tabbable } from 'tabbable';
 
+import { getDataGridStyles } from './data_grid.styles';
 import type { DataGridCellAddress, DataGridCommandResult } from './data_grid_api';
 import {
   handleDataGridCellContentKeyDown,
@@ -37,13 +37,6 @@ interface DataGridHeaderCellProps<TRow extends object> {
   /** A hidden header is only for assistive technology, so it is not a keyboard stop and has no menu. */
   readonly isHidden: boolean;
   readonly isActive: boolean;
-  readonly styles: {
-    readonly cell: SerializedStyles;
-    readonly cellMenuOpen: SerializedStyles;
-    readonly content: SerializedStyles;
-    readonly controlCell: SerializedStyles;
-    readonly controlContent: SerializedStyles;
-  };
   readonly children: ReactNode;
   /** Drawn at the header's inline end, for pointers only. */
   readonly resizeHandle?: ReactNode;
@@ -73,7 +66,6 @@ export const DataGridHeaderCell = <TRow extends object>({
   columnIds,
   isHidden,
   isActive,
-  styles,
   children,
   resizeHandle,
   focusCell,
@@ -85,6 +77,7 @@ export const DataGridHeaderCell = <TRow extends object>({
   activationHintId,
   headerMenuHintId,
 }: DataGridHeaderCellProps<TRow>): React.ReactElement => {
+  const styles = useEuiMemoizedStyles(getDataGridStyles);
   const address = useMemo(() => ({ rowId: HEADER_ROW_ID, columnId: column.id }), [column.id]);
   const menuPanelRef = useRef<HTMLElement | null>(null);
   // Removing the header with focus in its menu loses that focus, so the menu counts as the header's.
@@ -204,7 +197,11 @@ export const DataGridHeaderCell = <TRow extends object>({
       aria-colindex={columnIndex + 1}
       aria-label={isControl ? undefined : column.ariaLabel}
       aria-describedby={enterHintId}
-      css={[styles.cell, isControl && styles.controlCell, isMenuOpen && styles.cellMenuOpen]}
+      css={[
+        styles.headerCell,
+        isControl && styles.controlHeaderCell,
+        isMenuOpen && styles.headerCellMenuOpen,
+      ]}
       onFocus={isHidden ? undefined : onFocus}
       onKeyDown={isHidden ? undefined : onKeyDown}
     >
@@ -214,7 +211,7 @@ export const DataGridHeaderCell = <TRow extends object>({
           <span>{column.ariaLabel}</span>
         </EuiScreenReaderOnly>
       )}
-      <div css={isControl ? styles.controlContent : styles.content}>{children}</div>
+      <div css={isControl ? styles.controlHeaderContent : styles.headerContent}>{children}</div>
       {hasMenu && (
         <DataGridHeaderMenu
           columnName={getColumnName(column)}

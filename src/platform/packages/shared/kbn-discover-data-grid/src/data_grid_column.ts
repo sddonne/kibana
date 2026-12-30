@@ -356,12 +356,9 @@ export const mayShowDataGridCellActions = <TRow extends object>(
 ): boolean =>
   column[internalColumnDefinition].getActions !== undefined || hasDataGridCellDetails(column);
 
-const NO_HEADER_ACTIONS: readonly DataGridHeaderAction[] = [];
-
 export const getDataGridHeaderActions = <TRow extends object>(
   column: DataGridColumn<TRow>
-): readonly DataGridHeaderAction[] =>
-  column[internalColumnDefinition].headerActions ?? NO_HEADER_ACTIONS;
+): readonly DataGridHeaderAction[] => column[internalColumnDefinition].headerActions ?? [];
 
 export const renderDataGridCellDetails = <TRow extends object>(
   column: DataGridColumn<TRow>,

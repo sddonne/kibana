@@ -689,54 +689,35 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
     expect(getSelectedDocNr()).toBe(1);
   });
 
-  describe('control headers', () => {
-    it('selects and deselects the rows of the current page from the selection header', async () => {
-      renderGrid({ ...paged, sort: [['bytes', 'desc']] });
-      const header = await screen.findByRole('columnheader', {
-        name: 'Select column Select all visible rows',
-      });
-
-      await userEvent.click(within(header).getByRole('checkbox'));
-      expect(screen.getByRole('checkbox', { name: "Select document '1'" })).toBeChecked();
-      expect(within(header).getByRole('checkbox')).toHaveAccessibleName(
-        'Deselect all visible rows'
-      );
-
-      await userEvent.click(screen.getByTestId('pagination-button-1'));
-      expect(within(header).getByRole('checkbox')).not.toBeChecked();
-      await userEvent.click(within(header).getByRole('checkbox'));
-      expect(screen.getByRole('checkbox', { name: "Select document '2'" })).toBeChecked();
-      await userEvent.click(within(header).getByRole('checkbox'));
-      expect(screen.getByRole('checkbox', { name: "Select document '2'" })).not.toBeChecked();
+  it('selects and deselects the rows of the current page from the selection header, by its checkbox or a single Enter or Space', async () => {
+    renderGrid({ ...paged, sort: [['bytes', 'desc']] });
+    const header = await screen.findByRole('columnheader', {
+      name: 'Select column Select all visible rows',
     });
+    const getHeaderCheckbox = () => within(header).getByRole('checkbox');
 
-    it('selects and deselects the rows of the current page with a single Enter or Space on the selection header', async () => {
-      renderGrid({ ...paged, sort: [['bytes', 'desc']] });
-      const header = await screen.findByRole('columnheader', {
-        name: 'Select column Select all visible rows',
-      });
-      const firstRowCheckbox = screen.getByRole('checkbox', { name: "Select document '1'" });
-      act(() => header.focus());
+    await userEvent.click(getHeaderCheckbox());
+    expect(screen.getByRole('checkbox', { name: "Select document '1'" })).toBeChecked();
+    expect(getHeaderCheckbox()).toHaveAccessibleName('Deselect all visible rows');
 
-      await userEvent.keyboard('{Enter}');
-      expect(firstRowCheckbox).toBeChecked();
-      expect(header).toHaveFocus();
-      expect(await screen.findByText('All visible rows selected.')).toBeVisible();
+    await userEvent.click(screen.getByTestId('pagination-button-1'));
+    expect(getHeaderCheckbox()).not.toBeChecked();
+    const pageRowCheckbox = screen.getByRole('checkbox', { name: "Select document '2'" });
+    act(() => header.focus());
 
-      await userEvent.keyboard(' ');
-      expect(firstRowCheckbox).not.toBeChecked();
-      expect(header).toHaveFocus();
-      expect(await screen.findByText('All visible rows deselected.')).toBeVisible();
-    });
+    await userEvent.keyboard('{Enter}');
+    expect(pageRowCheckbox).toBeChecked();
+    expect(header).toHaveFocus();
+    expect(await screen.findByText('All visible rows selected.')).toBeVisible();
 
-    it("names the details header as EuiDataGrid's actions column", async () => {
-      renderGrid();
-      expect(await screen.findByRole('columnheader', { name: /^Actions column/ })).toBeVisible();
-    });
+    await userEvent.keyboard(' ');
+    expect(pageRowCheckbox).not.toBeChecked();
+    expect(header).toHaveFocus();
+    expect(await screen.findByText('All visible rows deselected.')).toBeVisible();
   });
 
   describe('profile row controls', () => {
-    it('renders the Logs controls after the expand button, widening its column, and passes them the row', async () => {
+    it("renders the Logs controls after the expand button, in a column named as EuiDataGrid's actions column and widened for them, and passes them the row", async () => {
       const record: DataTableRecord = {
         ...rows[0],
         raw: { _ignored: ['message'] },
@@ -756,6 +737,7 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
       expect(onClick.mock.calls).toEqual([[{ record, rowIndex: 0 }], [{ record, rowIndex: 0 }]]);
       expect(screen.getByTestId('docTableStacktraceDoesNotExist')).toBeDisabled();
       expect(screen.getAllByTestId('docTableExpandToggleColumn')).toHaveLength(2);
+      expect(screen.getByRole('columnheader', { name: /^Actions column/ })).toBeVisible();
       // The expand button and both controls take 24px each.
       expect(screen.getByRole('grid').style.getPropertyValue('--kbn-data-grid-columns')).toMatch(
         /^24px 72px /

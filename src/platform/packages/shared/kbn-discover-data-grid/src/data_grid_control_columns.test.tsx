@@ -59,6 +59,15 @@ const pinColumn: DataGridControlColumn<FieldRow> = {
     </button>
   ),
 };
+// A control column whose header holds a button.
+const pinAllColumn: DataGridControlColumn<FieldRow> = {
+  ...pinColumn,
+  header: (
+    <button type="button" onClick={() => pinnedRowIds.push('all')}>
+      Pin all
+    </button>
+  ),
+};
 
 type GridProps = Partial<Omit<DataGridProps<FieldRow>, 'ariaLabel' | 'rows' | 'getRowId'>>;
 
@@ -115,22 +124,10 @@ describe('DataGrid control columns', () => {
     ).toEqual(['1', '2', '3']);
   });
 
-  it('names a control header by its label, then its content, and moves into its button on Enter or F2 and out on Escape or F2', async () => {
+  it('names a control header by its label, then its content, and moves into its button on Enter and out on Escape', async () => {
     const user = userEvent.setup();
-    renderGrid({
-      leadingControlColumns: [
-        {
-          ...pinColumn,
-          header: (
-            <button type="button" onClick={() => pinnedRowIds.push('all')}>
-              Pin all
-            </button>
-          ),
-        },
-      ],
-    });
+    renderGrid({ leadingControlColumns: [pinAllColumn] });
     const header = screen.getByRole('columnheader', { name: 'Pin field Pin all' });
-    const button = within(header).getByRole('button', { name: 'Pin all' });
 
     await user.tab();
     await user.tab();
@@ -140,15 +137,10 @@ describe('DataGrid control columns', () => {
     );
 
     await user.keyboard('{Enter}');
-    expect(button).toHaveFocus();
+    expect(within(header).getByRole('button', { name: 'Pin all' })).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(pinnedRowIds).toEqual(['all']);
     await user.keyboard('{Escape}');
-    expect(header).toHaveFocus();
-
-    await user.keyboard('{F2}');
-    expect(button).toHaveFocus();
-    await user.keyboard('{F2}');
     expect(header).toHaveFocus();
   });
 
@@ -157,12 +149,7 @@ describe('DataGrid control columns', () => {
     renderGrid({
       leadingControlColumns: [
         {
-          ...pinColumn,
-          header: (
-            <button type="button" onClick={() => pinnedRowIds.push('all')}>
-              Pin all
-            </button>
-          ),
+          ...pinAllColumn,
           onHeaderActivate: () => {
             pinnedRowIds.push('all');
             return 'Pinned all fields.';

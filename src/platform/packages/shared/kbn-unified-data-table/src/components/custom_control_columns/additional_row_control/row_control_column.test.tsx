@@ -57,14 +57,16 @@ describe('RowControlCell', () => {
   });
 });
 
-it('rechecks action availability when a record moves to a different row', () => {
-  const record = dataTableContextRowsMock[0];
-  const action: RowControlColumn = {
-    id: 'first',
-    isAvailable: ({ rowIndex }) => rowIndex === 0,
-    render: () => <button>First row</button>,
-  };
-  const getAvailableControls = createAvailableControlsGetter([action]);
-  expect(getAvailableControls({ record, rowIndex: 0 })).toEqual([action]);
-  expect(getAvailableControls({ record, rowIndex: 1 })).toEqual([]);
+describe('createAvailableControlsGetter', () => {
+  it('rechecks action availability when a record moves to a different row', () => {
+    const record = dataTableContextRowsMock[0];
+    const action: RowControlColumn = {
+      id: 'first',
+      isAvailable: ({ rowIndex }) => rowIndex === 0,
+      render: () => <button>First row</button>,
+    };
+    const getAvailableControls = createAvailableControlsGetter([action]);
+    expect(getAvailableControls({ record, rowIndex: 0 })).toEqual([action]);
+    expect(getAvailableControls({ record, rowIndex: 1 })).toEqual([]);
+  });
 });
