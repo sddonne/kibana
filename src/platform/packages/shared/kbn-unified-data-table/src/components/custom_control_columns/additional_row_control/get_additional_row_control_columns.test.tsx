@@ -11,8 +11,7 @@ import { getAdditionalRowControlColumns } from './get_additional_row_control_col
 import { mockRowAdditionalLeadingControls } from '../../../../__mocks__/external_control_columns';
 import { render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
-import { UnifiedDataTableContext } from '../../../table_context';
-import { dataTableContextComplexMock } from '../../../../__mocks__/table_context';
+import { dataTableContextComplexRowsMock } from '../../../../__mocks__/table_context';
 import { userEvent } from '@testing-library/user-event';
 import type { RowControlColumn, RowControlComponent } from '@kbn/discover-utils';
 
@@ -20,20 +19,16 @@ const setup = (rowControlColumns: RowControlColumn[], visibleRowLeadingControls?
   const { columns } = getAdditionalRowControlColumns(rowControlColumns, visibleRowLeadingControls);
 
   render(
-    <UnifiedDataTableContext.Provider value={dataTableContextComplexMock}>
+    <>
       {columns.map((Column, idx) => (
         <Column
           key={idx}
-          setCellProps={jest.fn()}
+          record={dataTableContextComplexRowsMock[0]}
           rowIndex={0}
-          colIndex={0}
           columnId="actions"
-          isExpandable
-          isExpanded
-          isDetails
         />
       ))}
-    </UnifiedDataTableContext.Provider>
+    </>
   );
 };
 

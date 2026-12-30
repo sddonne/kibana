@@ -14,7 +14,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { createMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
 import { mockDataGridLayout } from '@kbn/discover-data-grid/mocks';
-import { buildDataTableRecord, getDocId } from '@kbn/discover-utils';
+import { buildDataTableRecord, getDocId, type RowControlColumn } from '@kbn/discover-utils';
+import { createDegradedDocsControl, createStacktraceControl } from '@kbn/discover-utils/components';
 import { buildDataViewMock, deepMockedFields } from '@kbn/discover-utils/src/__mocks__';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import { StaticLookupFormat } from '@kbn/field-formats-plugin/common';
@@ -566,10 +567,16 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
     async (renderMode) => {
       const getTriggerCompatibleActions = jest.fn().mockResolvedValue([]);
       renderGrid(
-        { renderMode, visibleCellActions: 3, cellActionsTriggerId: 'myTrigger' },
+        {
+          renderMode,
+          visibleCellActions: 3,
+          cellActionsTriggerId: 'myTrigger',
+          rowAdditionalLeadingControls: [{ id: 'trace', render: () => <button>Trace</button> }],
+        },
         { getTriggerCompatibleActions }
       );
       const cell = await enterCell('Bergen');
+      expect(screen.queryByRole('button', { name: 'Trace' })).not.toBeInTheDocument();
       expect(screen.queryByRole('dialog', { name: 'Cell details' })).not.toBeInTheDocument();
       expect(cell.queryByRole('group', { name: 'Cell actions' })).not.toBeInTheDocument();
       expect(getTriggerCompatibleActions).not.toHaveBeenCalled();
@@ -722,12 +729,78 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
       expect(await screen.findByText('All visible rows deselected.')).toBeVisible();
     });
 
-    it("names the details header as EuiDataGrid's actions column and shows its tooltip", async () => {
+    it("names the details header as EuiDataGrid's actions column", async () => {
       renderGrid();
-      const header = await screen.findByRole('columnheader', { name: /^Actions column/ });
+      expect(await screen.findByRole('columnheader', { name: /^Actions column/ })).toBeVisible();
+    });
+  });
 
-      await userEvent.hover(within(header).getByTestId('unifiedDataTable_actionsColumnHeaderIcon'));
-      expect(await screen.findByRole('tooltip')).toHaveTextContent('Actions');
+  describe('profile row controls', () => {
+    it('renders the Logs controls after the expand button, widening its column, and passes them the row', async () => {
+      const record: DataTableRecord = {
+        ...rows[0],
+        raw: { _ignored: ['message'] },
+        flattened: { ...rows[0].flattened, 'error.stack_trace': 'Error' },
+      };
+      const onClick = jest.fn();
+      renderGrid({
+        rows: [record, rows[1]],
+        rowAdditionalLeadingControls: [
+          createDegradedDocsControl({ onClick }),
+          createStacktraceControl({ onClick }),
+        ],
+      });
+
+      await userEvent.click(await screen.findByTestId('docTableDegradedDocExist'));
+      await userEvent.click(screen.getByTestId('docTableStacktraceExist'));
+      expect(onClick.mock.calls).toEqual([[{ record, rowIndex: 0 }], [{ record, rowIndex: 0 }]]);
+      expect(screen.getByTestId('docTableStacktraceDoesNotExist')).toBeDisabled();
+      expect(screen.getAllByTestId('docTableExpandToggleColumn')).toHaveLength(2);
+      // The expand button and both controls take 24px each.
+      expect(screen.getByRole('grid').style.getPropertyValue('--kbn-data-grid-columns')).toMatch(
+        /^24px 72px /
+      );
+    });
+
+    it('shows the available controls of the sorted page inline and the rest in a menu, also without the expand button', async () => {
+      const inline = jest.fn();
+      const overflow = jest.fn();
+      const controls: RowControlColumn[] = [
+        {
+          id: 'trace',
+          isAvailable: ({ record }) => record.id === 'tromso',
+          render: (Control) => <Control label="Trace" iconType="eye" onClick={inline} />,
+        },
+        {
+          id: 'quality',
+          render: (Control) => <Control label="Quality" iconType="warning" onClick={inline} />,
+        },
+        {
+          id: 'logs',
+          render: (Control) => <Control label="Logs" iconType="magnify" onClick={overflow} />,
+        },
+      ];
+      const { rerender } = renderGrid({
+        ...paged,
+        sort: [['bytes', 'desc']],
+        rowAdditionalLeadingControls: controls,
+      });
+      expect(await screen.findByRole('button', { name: 'Trace' })).toBeVisible();
+
+      await userEvent.click(screen.getByTestId('pagination-button-1'));
+      expect(screen.queryByRole('button', { name: 'Trace' })).not.toBeInTheDocument();
+      const actions = within(screen.getByTestId('unifiedDataTable_actionsColumnCell'));
+      expect(actions.getByRole('button', { name: 'View details for document 2' })).toBeVisible();
+      await userEvent.click(actions.getByRole('button', { name: 'Quality' }));
+      expect(inline).toHaveBeenCalledWith({ record: rows[0], rowIndex: 1 });
+      await userEvent.click(actions.getByRole('button', { name: 'Additional actions' }));
+      await userEvent.click(await screen.findByText('Logs'));
+      expect(overflow).toHaveBeenCalledWith({ record: rows[0], rowIndex: 1 });
+
+      rerender({ visibleRowLeadingControls: 3, controlColumnIds: [] });
+      expect(screen.queryByTestId('docTableExpandToggleColumn')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Additional actions' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Logs' })).toBeVisible();
     });
   });
 

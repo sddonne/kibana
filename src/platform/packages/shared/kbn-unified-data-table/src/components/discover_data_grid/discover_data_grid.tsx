@@ -12,7 +12,6 @@ import { flushSync } from 'react-dom';
 import useLatest from 'react-use/lib/useLatest';
 import { css } from '@emotion/react';
 import {
-  EuiIconTip,
   EuiTablePagination,
   type EuiDataGridPaginationProps,
   type EuiDataGridStyle,
@@ -45,6 +44,11 @@ import {
   OPEN_DETAILS,
   SELECT_ROW,
 } from '../data_table_columns';
+import {
+  ActionsCell,
+  ActionsHeaderLabel,
+  getAdditionalRowControlColumns,
+} from '../custom_control_columns';
 import {
   DocumentSelectionCheckbox,
   SelectAllDocsOnPageCheckbox,
@@ -119,6 +123,8 @@ interface DiscoverDataGridProps
       | 'cellActionsMetadata'
       | 'cellActionsHandling'
       | 'visibleCellActions'
+      | 'rowAdditionalLeadingControls'
+      | 'visibleRowLeadingControls'
       | 'externalCustomRenderers'
       | 'customGridColumnsConfiguration'
       | 'showColumnTokens'
@@ -174,6 +180,8 @@ export const DiscoverDataGrid = ({
   editField,
   showSelection,
   showExpand,
+  rowAdditionalLeadingControls,
+  visibleRowLeadingControls,
   pagination,
   pageCount,
 }: DiscoverDataGridProps) => {
@@ -273,30 +281,42 @@ export const DiscoverDataGrid = ({
         },
       });
     }
-    if (showExpand) {
+    if (showExpand || rowAdditionalLeadingControls?.length) {
+      // The profile's row controls follow the expand button, as in EuiDataGrid's actions column.
+      const { columns: rowControls, totalWidth } = getAdditionalRowControlColumns(
+        rowAdditionalLeadingControls,
+        visibleRowLeadingControls
+      );
+      const width = (showExpand ? DEFAULT_CONTROL_COLUMN_WIDTH : 0) + totalWidth;
       result.push({
         id: OPEN_DETAILS,
-        // Named and labelled as EuiDataGrid's actions column, which holds the same button.
+        // Named and labelled as EuiDataGrid's actions column, which holds the same controls.
         ariaLabel: i18n.translate('unifiedDataTable.actionsColumnHeader', {
           defaultMessage: 'Actions column',
         }),
-        header: (
-          <EuiIconTip
-            type="info"
-            content={i18n.translate('unifiedDataTable.controlColumnsActionHeader', {
-              defaultMessage: 'Actions',
-            })}
-            iconProps={{ 'data-test-subj': 'unifiedDataTable_actionsColumnHeaderIcon' }}
-          />
-        ),
-        width: DEFAULT_CONTROL_COLUMN_WIDTH,
-        renderCell: ({ row, displayIndex }) => (
-          <DocumentExpandButton record={row} rowNumber={offset + displayIndex + 1} />
-        ),
+        header: <ActionsHeaderLabel maxWidth={width} />,
+        width,
+        renderCell: ({ row, displayIndex }) => {
+          const rowIndex = offset + displayIndex;
+          return (
+            <ActionsCell actions={rowControls} record={row} rowIndex={rowIndex}>
+              {showExpand && <DocumentExpandButton record={row} rowNumber={rowIndex + 1} />}
+            </ActionsCell>
+          );
+        },
       });
     }
     return result;
-  }, [showSelection, showExpand, displayedRows, pageRows, offset, selectionRef]);
+  }, [
+    showSelection,
+    showExpand,
+    rowAdditionalLeadingControls,
+    visibleRowLeadingControls,
+    displayedRows,
+    pageRows,
+    offset,
+    selectionRef,
+  ]);
 
   const headerRowHeight = deserializeHeaderRowHeight(headerRowHeightLines);
   const rowsCount = displayedRows.length;

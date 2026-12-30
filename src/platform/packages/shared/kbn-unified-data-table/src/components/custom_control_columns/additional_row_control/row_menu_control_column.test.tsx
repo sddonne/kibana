@@ -11,15 +11,12 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { getRowMenuControlColumn } from './row_menu_control_column';
 import { createAvailableControlsGetter } from './row_control_column';
-import { dataTableContextMock } from '../../../../__mocks__/table_context';
+import { dataTableContextRowsMock } from '../../../../__mocks__/table_context';
 import { mockRowAdditionalLeadingControls } from '../../../../__mocks__/external_control_columns';
-import { UnifiedDataTableContext } from '../../../table_context';
 import userEvent from '@testing-library/user-event';
 
 describe('getRowMenuControlColumn', () => {
-  const contextMock = {
-    ...dataTableContextMock,
-  };
+  const record = dataTableContextRowsMock[1];
 
   it('should render the component', async () => {
     const mockClick = jest.fn();
@@ -41,19 +38,7 @@ describe('getRowMenuControlColumn', () => {
         mockRowAdditionalLeadingControls[1],
       ])
     );
-    render(
-      <UnifiedDataTableContext.Provider value={contextMock}>
-        <RowMenuControlColumn
-          rowIndex={1}
-          setCellProps={jest.fn()}
-          columnId={props.id}
-          colIndex={0}
-          isDetails={false}
-          isExpandable={false}
-          isExpanded={false}
-        />
-      </UnifiedDataTableContext.Provider>
-    );
+    render(<RowMenuControlColumn rowIndex={1} record={record} columnId={props.id} />);
     const menuButton = screen.getByTestId(
       'unifiedDataTable_additionalRowControl_test_row_menu_controlMenu'
     );
@@ -69,6 +54,6 @@ describe('getRowMenuControlColumn', () => {
 
     await userEvent.click(button);
 
-    expect(mockClick).toHaveBeenCalledWith({ record: contextMock.getRowByIndex(1), rowIndex: 1 });
+    expect(mockClick).toHaveBeenCalledWith({ record, rowIndex: 1 });
   });
 });

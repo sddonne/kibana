@@ -67,7 +67,8 @@ const ActionsHeaderGhostText = ({
   );
 };
 
-export const ActionsHeader = ({ maxWidth }: ActionsHeaderProps) => {
+/** "Actions" when it fits in the column, and otherwise an info icon whose tooltip reads "Actions". */
+export const ActionsHeaderLabel = ({ maxWidth }: ActionsHeaderProps) => {
   const [showText, setShowText] = useState(false);
   const ghostRef = useRef<HTMLSpanElement | null>(null);
 
@@ -85,14 +86,7 @@ export const ActionsHeader = ({ maxWidth }: ActionsHeaderProps) => {
   });
 
   return (
-    <ColumnHeaderTruncateContainer>
-      <EuiScreenReaderOnly>
-        <span>
-          {i18n.translate('unifiedDataTable.actionsColumnHeader', {
-            defaultMessage: 'Actions column',
-          })}
-        </span>
-      </EuiScreenReaderOnly>
+    <>
       {showText ? (
         <span data-test-subj="unifiedDataTable_actionsColumnHeaderText">{actionsText}</span>
       ) : (
@@ -111,6 +105,19 @@ export const ActionsHeader = ({ maxWidth }: ActionsHeaderProps) => {
           />
         )}
       </EuiResizeObserver>
-    </ColumnHeaderTruncateContainer>
+    </>
   );
 };
+
+export const ActionsHeader = ({ maxWidth }: ActionsHeaderProps) => (
+  <ColumnHeaderTruncateContainer>
+    <EuiScreenReaderOnly>
+      <span>
+        {i18n.translate('unifiedDataTable.actionsColumnHeader', {
+          defaultMessage: 'Actions column',
+        })}
+      </span>
+    </EuiScreenReaderOnly>
+    <ActionsHeaderLabel maxWidth={maxWidth} />
+  </ColumnHeaderTruncateContainer>
+);

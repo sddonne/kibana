@@ -10,12 +10,38 @@
 import type { EuiDataGridCellValueElementProps, RenderCellValue } from '@elastic/eui';
 import { EuiFlexGroup } from '@elastic/eui';
 import React from 'react';
-import type { RowControlColumn } from '@kbn/discover-utils';
+import type { RowControlColumn, RowControlRowProps } from '@kbn/discover-utils';
+import { useControlColumn } from '../../../hooks/use_control_column';
 import { DEFAULT_CONTROL_COLUMN_WIDTH } from '../../../constants';
+import type { RowControlSlot } from '../additional_row_control';
 import { getAdditionalRowControlColumns } from '../additional_row_control';
 import { ActionsHeader } from './actions_header';
 
 const COLUMN_ID = 'actions';
+
+/** A row's actions: its built-in controls, such as the expand button, then the profile's row controls. */
+export const ActionsCell = ({
+  actions,
+  record,
+  rowIndex,
+  children,
+}: React.PropsWithChildren<
+  RowControlRowProps & {
+    actions: RowControlSlot[];
+  }
+>) => (
+  <EuiFlexGroup
+    data-test-subj="unifiedDataTable_actionsColumnCell"
+    responsive={false}
+    alignItems="center"
+    gutterSize="none"
+  >
+    {children}
+    {actions.map((Action, index) => (
+      <Action key={index} record={record} rowIndex={rowIndex} columnId={COLUMN_ID} />
+    ))}
+  </EuiFlexGroup>
+);
 
 export const getActionsColumn = ({
   baseColumns,
@@ -30,33 +56,29 @@ export const getActionsColumn = ({
     return null;
   }
 
-  let columnWidth = baseColumns.length * DEFAULT_CONTROL_COLUMN_WIDTH;
-  const actions = [...baseColumns];
-  if (rowAdditionalLeadingControls?.length) {
-    const { columns: additionalRowControlColumns, totalWidth } = getAdditionalRowControlColumns(
-      rowAdditionalLeadingControls,
-      visibleRowLeadingControls
+  const { columns: actions, totalWidth } = getAdditionalRowControlColumns(
+    rowAdditionalLeadingControls,
+    visibleRowLeadingControls
+  );
+  const columnWidth = baseColumns.length * DEFAULT_CONTROL_COLUMN_WIDTH + totalWidth;
+
+  const EuiActionsCell = (props: EuiDataGridCellValueElementProps) => {
+    const { record, rowIndex } = useControlColumn(props);
+    if (!record) return null;
+    return (
+      <ActionsCell actions={actions} record={record} rowIndex={rowIndex}>
+        {baseColumns.map((Action, idx) => (
+          <Action key={idx} {...props} />
+        ))}
+      </ActionsCell>
     );
-    actions.push(...additionalRowControlColumns);
-    columnWidth += totalWidth;
-  }
+  };
 
   return {
     id: COLUMN_ID,
     width: columnWidth,
     headerCellProps: { className: 'unifiedDataTable__headerCell' },
-    rowCellRender: (props: EuiDataGridCellValueElementProps) => (
-      <EuiFlexGroup
-        data-test-subj="unifiedDataTable_actionsColumnCell"
-        responsive={false}
-        alignItems="center"
-        gutterSize="none"
-      >
-        {actions.map((Action, idx) => (
-          <Action key={idx} {...props} />
-        ))}
-      </EuiFlexGroup>
-    ),
+    rowCellRender: (props: EuiDataGridCellValueElementProps) => <EuiActionsCell {...props} />,
     headerCellRender: () => <ActionsHeader maxWidth={columnWidth} />,
   };
 };

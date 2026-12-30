@@ -7,4 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { getActionsColumn } from './actions_column';
+export { ActionsCell, getActionsColumn } from './actions_column';
+export { ActionsHeaderLabel } from './actions_header';
