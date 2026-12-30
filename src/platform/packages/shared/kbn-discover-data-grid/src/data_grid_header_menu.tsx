@@ -165,7 +165,7 @@ const getDataGridHeaderMenuStyles = ({ euiTheme }: UseEuiTheme) => {
   const shownButton = { marginInlineStart: 0, opacity: 1, transform: 'none' };
 
   return {
-    popover: css({ flex: 'none', lineHeight: 0 }),
+    popover: css({ flex: 'none', lineHeight: 0, marginBlock: `calc(-1 * ${euiTheme.size.xs})` }),
     button: css({
       marginInlineStart: `calc(-1 * ${euiTheme.size.l})`,
       opacity: 0,

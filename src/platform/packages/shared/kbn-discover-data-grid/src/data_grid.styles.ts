@@ -148,10 +148,9 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
     headerCell: css({
       position: 'relative',
       display: 'flex',
-      alignItems: 'center',
+      alignItems: 'flex-start',
       boxSizing: 'border-box',
       minInlineSize: 0,
-      minBlockSize: euiTheme.size.xl,
       padding: cellPadding,
       overflow: 'hidden',
       fontWeight: euiTheme.font.weight.bold,
@@ -170,7 +169,7 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       textOverflow: 'ellipsis',
       whiteSpace: 'nowrap',
     }),
-    controlHeaderCell: css({ justifyContent: 'center', padding: 0 }),
+    controlHeaderCell: css({ justifyContent: 'center', paddingInline: 0 }),
     controlHeaderContent: css({ display: 'flex', flex: 'none' }),
     // A pointer-only hit area at the inline end of a header cell, with a line that shows while it is
     // hovered or dragged.
