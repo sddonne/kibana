@@ -35,7 +35,7 @@ import {
 import { formatFieldValueReact } from '@kbn/discover-utils/components';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import type { CellActionFieldValue } from '@kbn/cell-actions';
-import { defaultTimeColumnWidth } from '../../constants';
+import { DEFAULT_CONTROL_COLUMN_WIDTH, defaultTimeColumnWidth } from '../../constants';
 import { UnifiedDataTableContext } from '../../table_context';
 import { SOURCE_COLUMN } from '../../utils/columns';
 import { CELL_CLASS } from '../../utils/get_render_cell_value';
@@ -251,7 +251,7 @@ export const DiscoverDataGrid = ({
                   });
             }
           : undefined,
-        width: 32,
+        width: DEFAULT_CONTROL_COLUMN_WIDTH,
         renderCell: ({ row, displayIndex }) => (
           <DocumentSelectionCheckbox record={row} rowIndex={offset + displayIndex} />
         ),
@@ -289,7 +289,7 @@ export const DiscoverDataGrid = ({
             iconProps={{ 'data-test-subj': 'unifiedDataTable_actionsColumnHeaderIcon' }}
           />
         ),
-        width: 32,
+        width: DEFAULT_CONTROL_COLUMN_WIDTH,
         renderCell: ({ row, displayIndex }) => (
           <DocumentExpandButton record={row} rowNumber={offset + displayIndex + 1} />
         ),

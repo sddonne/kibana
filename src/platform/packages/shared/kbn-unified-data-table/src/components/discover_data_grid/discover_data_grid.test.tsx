@@ -744,7 +744,7 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
       Reflect.deleteProperty(Element.prototype, 'setPointerCapture');
     });
 
-    // Both control columns come first, at 32px each.
+    // Both control columns come first, at 24px each.
     const getColumnWidths = () =>
       screen.getByRole('grid').style.getPropertyValue('--kbn-data-grid-columns');
 
@@ -769,20 +769,20 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
         settings: { columns: { bytes: { width: 120 } } },
       });
       await screen.findByRole('grid');
-      expect(getColumnWidths()).toBe('32px 32px 416px 120px');
+      expect(getColumnWidths()).toBe('24px 24px 432px 120px');
 
       await dragColumnEdge('name', 60);
-      expect(onResize.mock.calls).toEqual([[{ columnId: 'name', width: 476 }]]);
+      expect(onResize.mock.calls).toEqual([[{ columnId: 'name', width: 492 }]]);
 
       rerender({
         onResize,
-        settings: { columns: { name: { width: 476 }, bytes: { width: 120 } } },
+        settings: { columns: { name: { width: 492 }, bytes: { width: 120 } } },
       });
-      expect(getColumnWidths()).toBe('32px 32px 476px 120px');
+      expect(getColumnWidths()).toBe('24px 24px 492px 120px');
 
       // Discover saves a reset width as empty column settings.
       rerender({ onResize, settings: { columns: { name: {}, bytes: { width: 120 } } } });
-      expect(getColumnWidths()).toBe('32px 32px 416px 120px');
+      expect(getColumnWidths()).toBe('24px 24px 432px 120px');
     });
 
     it('starts the time column at its default width and a profile column at the profile width', async () => {
@@ -797,7 +797,7 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
       });
       await screen.findByRole('grid');
 
-      expect(getColumnWidths()).toBe('32px 32px 212px 150px 174px');
+      expect(getColumnWidths()).toBe('24px 24px 212px 150px 190px');
     });
   });
 
