@@ -17,10 +17,8 @@ import React, {
   useState,
 } from 'react';
 import {
-  EuiScreenReaderOnly,
   keys,
   OverrideCopiedTabularContent,
-  tabularCopyMarkers,
   useEuiMemoizedStyles,
   useEuiTheme,
   useResizeObserver,
@@ -46,7 +44,13 @@ import {
   getDataGridColumnValue,
   isDataGridControlColumn,
 } from './data_grid_column';
-import { areDataGridCellAddressesEqual, getDataGridNavigationIntent } from './data_grid_navigation';
+import { DataGridHeaderCell } from './data_grid_header_cell';
+import {
+  HEADER_ROW_ID,
+  areDataGridCellAddressesEqual,
+  getDataGridNavigationIntent,
+  isDataGridHeaderAddress,
+} from './data_grid_navigation';
 import type { RowVirtualizer } from './data_grid_visible_rows';
 import { endsAboveVisibleRows, getFirstRowInView } from './data_grid_visible_rows';
 import {
@@ -252,24 +256,37 @@ export const DataGrid = <TRow extends object>({
     },
     [tableRows]
   );
+  // The header row, while it is shown, is the first row of keyboard navigation.
+  const navigationRowIds = useMemo(
+    () => (isHeaderHidden ? rowIds : [HEADER_ROW_ID, ...rowIds]),
+    [isHeaderHidden, rowIds]
+  );
   const rowVirtualizerRef = useRef<RowVirtualizer | null>(null);
-  const scrollToRow = useCallback((rowIndex: number): boolean => {
-    const rowVirtualizer = rowVirtualizerRef.current;
-    if (!rowVirtualizer) {
-      return false;
-    }
-    try {
-      if (rowVirtualizer.getOffsetForIndex(rowIndex, 'auto') === undefined) {
+  const scrollToRow = useCallback(
+    (rowId: string): boolean => {
+      // The header row sticks to the top of the grid.
+      if (rowId === HEADER_ROW_ID) {
+        return true;
+      }
+      const rowVirtualizer = rowVirtualizerRef.current;
+      const rowIndex = rowIds.indexOf(rowId);
+      if (!rowVirtualizer || rowIndex < 0) {
         return false;
       }
-      // Scrolling to the index, not to its current offset, keeps the row in view while the rows
-      // before it are measured for the first time and change size.
-      rowVirtualizer.scrollToIndex(rowIndex, { align: 'auto' });
-      return true;
-    } catch {
-      return false;
-    }
-  }, []);
+      try {
+        if (rowVirtualizer.getOffsetForIndex(rowIndex, 'auto') === undefined) {
+          return false;
+        }
+        // Scrolling to the index, not to its current offset, keeps the row in view while the rows
+        // before it are measured for the first time and change size.
+        rowVirtualizer.scrollToIndex(rowIndex, { align: 'auto' });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [rowIds]
+  );
 
   const getFirstRowIdInView = useCallback((): string | undefined => {
     const rowVirtualizer = rowVirtualizerRef.current;
@@ -285,6 +302,8 @@ export const DataGrid = <TRow extends object>({
     detailsEntryHintId,
     activationHint,
     activationHintId,
+    headerMenuHint,
+    headerMenuHintId,
     announce,
     announceCopySuccess,
     announceCopyFailure,
@@ -294,7 +313,7 @@ export const DataGrid = <TRow extends object>({
     announceCellContentEntered,
   } = useDataGridAnnouncements();
   const focus = useDataGridFocus({
-    rowIds,
+    rowIds: navigationRowIds,
     columnIds,
     gridRef: scrollContainerRef,
     scrollToRow,
@@ -414,6 +433,11 @@ export const DataGrid = <TRow extends object>({
     headerStyle === 'shade' && styles.headerRowShade,
     (headerStyle === 'underline' || border === 'horizontal') && styles.headerRowUnderline,
   ];
+  const headerCellStyles = {
+    cell: styles.headerCell,
+    cellMenuOpen: styles.headerCellMenuOpen,
+    content: styles.headerContent,
+  };
   const rowStyles = [
     styles.row,
     border === 'horizontal' && styles.rowBorder,
@@ -422,10 +446,15 @@ export const DataGrid = <TRow extends object>({
     stripes && rowHover === 'highlight' && styles.rowStripesHover,
   ];
 
-  const activeRowIsMounted = Boolean(
+  const isActiveCellMounted = Boolean(
     focus.activeCell &&
-    virtualRows.some(({ index }) => tableRows[index]?.id === focus.activeCell?.rowId)
+    (isDataGridHeaderAddress(focus.activeCell) ||
+      virtualRows.some(({ index }) => tableRows[index]?.id === focus.activeCell?.rowId))
   );
+  const activeHeaderColumnId =
+    focus.activeCell && isDataGridHeaderAddress(focus.activeCell)
+      ? focus.activeCell.columnId
+      : undefined;
 
   const onGridFocus = useCallback(
     (event: React.FocusEvent<HTMLDivElement>) => {
@@ -433,13 +462,13 @@ export const DataGrid = <TRow extends object>({
         event.target === event.currentTarget &&
         event.currentTarget.matches(':focus-visible') &&
         focus.activeCell &&
-        rowIds.includes(focus.activeCell.rowId) &&
+        navigationRowIds.includes(focus.activeCell.rowId) &&
         columnIds.includes(focus.activeCell.columnId)
       ) {
         focus.enterGrid();
       }
     },
-    [columnIds, focus, rowIds]
+    [columnIds, focus, navigationRowIds]
   );
   const onGridKeyDownCapture = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -448,7 +477,7 @@ export const DataGrid = <TRow extends object>({
       }
 
       const navigationIntent = getDataGridNavigationIntent(
-        { rowIds, columnIds },
+        { rowIds: navigationRowIds, columnIds },
         focus.activeCell,
         event.key,
         event.ctrlKey || event.metaKey
@@ -460,7 +489,7 @@ export const DataGrid = <TRow extends object>({
       event.preventDefault();
       void focus.focusCell(navigationIntent.target ?? focus.activeCell);
     },
-    [columnIds, focus, rowIds]
+    [columnIds, focus, navigationRowIds]
   );
 
   // Redirects focus entering through a Tab guard to the logical tab stop. A guard focused by the Tab
@@ -501,7 +530,13 @@ export const DataGrid = <TRow extends object>({
     const copyFocusedCell = (event: ClipboardEvent) => {
       const { clipboardData } = event;
       const address = getFocusedCell();
-      if (!clipboardData || !address || hasExplicitTextSelection()) {
+      // A header has no value of its own, so copying from it is left to the browser.
+      if (
+        !clipboardData ||
+        !address ||
+        isDataGridHeaderAddress(address) ||
+        hasExplicitTextSelection()
+      ) {
         return;
       }
 
@@ -549,7 +584,7 @@ export const DataGrid = <TRow extends object>({
         <div
           ref={scrollContainerRef}
           role="grid"
-          tabIndex={focus.activeCell && activeRowIsMounted ? -1 : 0}
+          tabIndex={isActiveCellMounted ? -1 : 0}
           aria-label={ariaLabel}
           aria-colcount={allColumns.length}
           aria-rowcount={headerGroups.length + tableRows.length}
@@ -583,51 +618,36 @@ export const DataGrid = <TRow extends object>({
               >
                 {headerGroup.headers.map((header, columnIndex) => {
                   const column = getColumn(header.column.id);
-
-                  if (isDataGridControlColumn(column)) {
-                    return (
-                      <div
-                        key={header.id}
-                        role="columnheader"
-                        aria-colindex={columnIndex + 1}
-                        css={styles.headerCell}
-                      >
-                        {tabularCopyMarkers.hiddenNoCopyBoundary}
-                        <EuiScreenReaderOnly>
-                          <span>{column.ariaLabel}</span>
-                        </EuiScreenReaderOnly>
-                        <div css={styles.headerContent} aria-hidden={true}>
-                          {column.header}
-                        </div>
-                        {tabularCopyMarkers.hiddenNoCopyBoundary}
-                      </div>
-                    );
-                  }
-
                   return (
-                    <div
+                    <DataGridHeaderCell
                       key={header.id}
-                      role="columnheader"
-                      aria-colindex={columnIndex + 1}
-                      aria-label={header.column.columnDef.meta?.ariaLabel}
-                      css={styles.headerCell}
+                      column={column}
+                      columnIndex={columnIndex}
+                      rowIds={navigationRowIds}
+                      columnIds={columnIds}
+                      isHidden={isHeaderHidden}
+                      isActive={column.id === activeHeaderColumnId}
+                      styles={headerCellStyles}
+                      resizeHandle={
+                        !isHeaderHidden &&
+                        isColumnResizable(columnIndex) && (
+                          <div
+                            css={styles.resizeHandle}
+                            data-resize-handle={column.id}
+                            {...getResizeHandlers(column.id)}
+                          />
+                        )
+                      }
+                      focusCell={focus.focusCell}
+                      registerCell={focus.registerCell}
+                      activateFocusedCell={focus.activateFocusedCell}
+                      announce={announce}
+                      announceCellContentEntered={announceCellContentEntered}
+                      contentEntryHintId={contentEntryHintId}
+                      headerMenuHintId={headerMenuHintId}
                     >
-                      {header.isPlaceholder ? null : (
-                        <div css={styles.headerContent}>
-                          <table.FlexRender header={header} />
-                        </div>
-                      )}
-                      {columnIndex === headerGroup.headers.length - 1
-                        ? tabularCopyMarkers.hiddenNewline
-                        : tabularCopyMarkers.hiddenTab}
-                      {!isHeaderHidden && isColumnResizable(columnIndex) && (
-                        <div
-                          css={styles.resizeHandle}
-                          data-resize-handle={header.column.id}
-                          {...getResizeHandlers(header.column.id)}
-                        />
-                      )}
-                    </div>
+                      {header.isPlaceholder ? null : <table.FlexRender header={header} />}
+                    </DataGridHeaderCell>
                   );
                 })}
               </div>
@@ -669,7 +689,7 @@ export const DataGrid = <TRow extends object>({
                         column={column}
                         value={cell.getValue()}
                         columnIndex={columnIndex}
-                        rowIds={rowIds}
+                        rowIds={navigationRowIds}
                         columnIds={columnIds}
                         isActive={column.id === activeColumnId}
                         isDetailsOpen={column.id === detailsColumnId}
@@ -701,6 +721,7 @@ export const DataGrid = <TRow extends object>({
       {contentEntryHint}
       {detailsEntryHint}
       {activationHint}
+      {headerMenuHint}
     </>
   );
 };

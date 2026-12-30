@@ -8,6 +8,7 @@
  */
 
 import { css } from '@emotion/react';
+import type { CSSObject } from '@emotion/react';
 import type { UseEuiTheme } from '@elastic/eui';
 import { euiFontSize, euiScreenReaderOnly, mathWithUnits } from '@elastic/eui';
 
@@ -50,6 +51,16 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
     lineHeight: euiFontSize(themeContext, 'm').lineHeight,
   };
 
+  const focusOutline: CSSObject = {
+    content: '""',
+    position: 'absolute',
+    zIndex: 3,
+    pointerEvents: 'none',
+    inset: 0,
+    border: `${euiTheme.border.width.thick} solid ${euiTheme.components.dataGridRowBorderActive}`,
+    borderRadius: cellOutlineBorderRadius,
+  };
+
   const cell = css({
     position: 'relative',
     boxSizing: 'border-box',
@@ -66,15 +77,7 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
     '&:focus-within': {
       [REVEAL_PROPERTY]: '1',
     },
-    '&:focus::after': {
-      content: '""',
-      position: 'absolute',
-      zIndex: 3,
-      pointerEvents: 'none',
-      inset: 0,
-      border: `${euiTheme.border.width.thick} solid ${euiTheme.components.dataGridRowBorderActive}`,
-      borderRadius: cellOutlineBorderRadius,
-    },
+    '&:focus::after': focusOutline,
     '&:hover:not(:focus)::after': {
       content: '""',
       position: 'absolute',
@@ -153,7 +156,13 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       overflow: 'hidden',
       fontWeight: euiTheme.font.weight.bold,
       userSelect: 'none',
+      '&:focus': {
+        outline: 'none',
+      },
+      '&:focus::after': focusOutline,
     }),
+    // Focus is in the menu, which is portalled, so the header keeps its outline meanwhile.
+    headerCellMenuOpen: css({ '&::after': focusOutline }),
     headerContent: css({
       flex: '1 1 auto',
       minInlineSize: 0,

@@ -1,0 +1,222 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { FocusEvent, KeyboardEvent, ReactNode } from 'react';
+import type { SerializedStyles } from '@emotion/react';
+import { EuiScreenReaderOnly, keys } from '@elastic/eui';
+import { tabbable } from 'tabbable';
+
+import type { DataGridCellAddress, DataGridCommandResult } from './data_grid_api';
+import {
+  handleDataGridCellContentKeyDown,
+  handleDataGridCellKeyDown,
+} from './data_grid_cell_keyboard';
+import type { DataGridColumn, DataGridHeaderAction } from './data_grid_column';
+import {
+  getDataGridCopyMarkers,
+  getDataGridHeaderActions,
+  isDataGridControlColumn,
+} from './data_grid_column';
+import type { DataGridHeaderMenuCloseFocus } from './data_grid_header_menu';
+import { DataGridHeaderMenu } from './data_grid_header_menu';
+import { HEADER_ROW_ID } from './data_grid_navigation';
+
+interface DataGridHeaderCellProps<TRow extends object> {
+  readonly column: DataGridColumn<TRow>;
+  readonly columnIndex: number;
+  readonly rowIds: readonly string[];
+  readonly columnIds: readonly string[];
+  /** A hidden header is only for assistive technology, so it is not a keyboard stop and has no menu. */
+  readonly isHidden: boolean;
+  readonly isActive: boolean;
+  readonly styles: {
+    readonly cell: SerializedStyles;
+    readonly cellMenuOpen: SerializedStyles;
+    readonly content: SerializedStyles;
+  };
+  readonly children: ReactNode;
+  /** Drawn at the header's inline end, for pointers only. */
+  readonly resizeHandle?: ReactNode;
+  readonly focusCell: (address: DataGridCellAddress) => Promise<DataGridCommandResult>;
+  readonly registerCell: (
+    address: DataGridCellAddress,
+    element: HTMLDivElement | null,
+    ownedOverlay?: HTMLElement | null
+  ) => void;
+  readonly activateFocusedCell: (address: DataGridCellAddress) => void;
+  readonly announce: (message: string) => void;
+  readonly announceCellContentEntered: () => void;
+  readonly contentEntryHintId: string;
+  readonly headerMenuHintId: string;
+}
+
+/**
+ * A column header in the header row, the first row of keyboard navigation. Enter opens its menu, if
+ * it has one, and otherwise, like F2, moves into its content, as Enter does in a cell.
+ */
+export const DataGridHeaderCell = <TRow extends object>({
+  column,
+  columnIndex,
+  rowIds,
+  columnIds,
+  isHidden,
+  isActive,
+  styles,
+  children,
+  resizeHandle,
+  focusCell,
+  registerCell,
+  activateFocusedCell,
+  announce,
+  announceCellContentEntered,
+  contentEntryHintId,
+  headerMenuHintId,
+}: DataGridHeaderCellProps<TRow>): React.ReactElement => {
+  const address = useMemo(() => ({ rowId: HEADER_ROW_ID, columnId: column.id }), [column.id]);
+  const menuPanelRef = useRef<HTMLElement | null>(null);
+  // Removing the header with focus in its menu loses that focus, so the menu counts as the header's.
+  const registerHeaderElement = useCallback(
+    (element: HTMLDivElement | null) => registerCell(address, element, menuPanelRef.current),
+    [address, registerCell]
+  );
+  const [hasContentTabStops, setHasContentTabStops] = useState(false);
+  // Focus on the header or inside it, such as on its menu button, makes it the active cell.
+  const onFocus = useCallback(
+    (event: FocusEvent<HTMLDivElement>) => {
+      activateFocusedCell(address);
+      if (event.target === event.currentTarget) {
+        setHasContentTabStops(tabbable(event.currentTarget).length > 0);
+      }
+    },
+    [activateFocusedCell, address]
+  );
+  const returnFocusToHeader = useCallback(() => {
+    void focusCell(address);
+  }, [address, focusCell]);
+
+  const actions = getDataGridHeaderActions(column);
+  const hasMenu = !isHidden && actions.length > 0;
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const toggleMenu = useCallback(() => setIsMenuOpen((isOpen) => !isOpen), []);
+  // Removing the menu with focus in it fires no blur event, so closing it sets where focus goes.
+  const focusOnCloseRef = useRef<DataGridHeaderMenuCloseFocus>('none');
+  const closeMenu = useCallback((focus: DataGridHeaderMenuCloseFocus) => {
+    focusOnCloseRef.current = focus;
+    setIsMenuOpen(false);
+  }, []);
+  useLayoutEffect(() => {
+    if (isMenuOpen) {
+      return;
+    }
+    const { current: focus } = focusOnCloseRef;
+    focusOnCloseRef.current = 'none';
+    if (focus === 'header') {
+      returnFocusToHeader();
+    }
+  }, [isMenuOpen, returnFocusToHeader]);
+  const runAction = useCallback(
+    ({ onExecute, announcement }: DataGridHeaderAction) => {
+      closeMenu('header');
+      onExecute();
+      if (announcement) {
+        announce(announcement);
+      }
+    },
+    [announce, closeMenu]
+  );
+
+  const onKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      if (event.target !== event.currentTarget) {
+        handleDataGridCellContentKeyDown(event, returnFocusToHeader);
+        return;
+      }
+
+      if (event.key === keys.ENTER && hasMenu) {
+        event.preventDefault();
+        setIsMenuOpen(true);
+        return;
+      }
+
+      handleDataGridCellKeyDown(event, {
+        address,
+        rowIds,
+        columnIds,
+        focusCell,
+        onContentEntered: announceCellContentEntered,
+      });
+    },
+    [
+      address,
+      announceCellContentEntered,
+      columnIds,
+      focusCell,
+      hasMenu,
+      returnFocusToHeader,
+      rowIds,
+    ]
+  );
+
+  // Describes what Enter does: open the menu, or move into the content.
+  let enterHintId: string | undefined;
+  if (hasMenu) {
+    enterHintId = headerMenuHintId;
+  } else if (hasContentTabStops) {
+    enterHintId = contentEntryHintId;
+  }
+  const isControl = isDataGridControlColumn(column);
+  const { start: copyStart, end: copyEnd } = getDataGridCopyMarkers(
+    column,
+    columnIndex,
+    columnIds.length
+  );
+
+  return (
+    <div
+      ref={isHidden ? undefined : registerHeaderElement}
+      role="columnheader"
+      tabIndex={isHidden ? undefined : isActive ? 0 : -1}
+      aria-colindex={columnIndex + 1}
+      aria-label={isControl ? undefined : column.ariaLabel}
+      aria-describedby={enterHintId}
+      css={[styles.cell, isMenuOpen && styles.cellMenuOpen]}
+      onFocus={isHidden ? undefined : onFocus}
+      onKeyDown={isHidden ? undefined : onKeyDown}
+    >
+      {copyStart}
+      {isControl && (
+        <EuiScreenReaderOnly>
+          <span>{column.ariaLabel}</span>
+        </EuiScreenReaderOnly>
+      )}
+      <div css={styles.content}>{children}</div>
+      {hasMenu && (
+        <DataGridHeaderMenu
+          columnName={getColumnName(column)}
+          actions={actions}
+          isOpen={isMenuOpen}
+          panelRef={menuPanelRef}
+          onToggle={toggleMenu}
+          onClose={closeMenu}
+          onRun={runAction}
+        />
+      )}
+      {copyEnd}
+      {resizeHandle}
+    </div>
+  );
+};
+
+// As in EuiDataGrid, a column without a text name is named by its ID.
+const getColumnName = <TRow extends object>({
+  ariaLabel,
+  header,
+  id,
+}: DataGridColumn<TRow>): string => ariaLabel ?? (typeof header === 'string' ? header : id);

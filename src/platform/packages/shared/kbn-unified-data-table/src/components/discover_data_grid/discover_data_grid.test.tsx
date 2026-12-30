@@ -751,4 +751,71 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
       expect(getColumnWidths()).toBe('32px 32px 212px 150px 174px');
     });
   });
+
+  describe('header actions', () => {
+    const openHeaderMenu = async (columnName: string) => {
+      await userEvent.click(
+        await screen.findByRole('button', {
+          name: `${columnName}. Click to view column header actions.`,
+        })
+      );
+      return screen.getByRole('dialog', { name: `${columnName} column actions` });
+    };
+    const getItemLabels = (menu: HTMLElement) =>
+      within(menu)
+        .getAllByRole('button')
+        .map(({ textContent }) => textContent);
+
+    it('offers Reset width, Copy name, Copy column and Edit data view field, and resets a saved width by field name', async () => {
+      const onResize = jest.fn();
+      renderGrid({
+        dataView: dataViewMock,
+        dataSource: undefined,
+        columns: ['bytes'],
+        onResize,
+        onFieldEdited: jest.fn(),
+        settings: { columns: { bytes: { width: 120 } } },
+      });
+
+      // As in EuiDataGrid, the menu and Copy name use the display name, and Reset width the field name.
+      const menu = await openHeaderMenu('bytesDisplayName');
+      expect(getItemLabels(menu)).toEqual([
+        'Reset width',
+        'Copy name',
+        'Copy column',
+        'Edit data view field',
+      ]);
+      await userEvent.click(within(menu).getByRole('button', { name: 'Reset width' }));
+
+      expect(onResize.mock.calls).toEqual([[{ columnId: 'bytes', width: undefined }]]);
+      await waitFor(() =>
+        expect(screen.getAllByRole('status').map(({ textContent }) => textContent)).toContain(
+          'bytesDisplayName width reset.'
+        )
+      );
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await userEvent.click(
+        within(await openHeaderMenu('bytesDisplayName')).getByRole('button', { name: 'Copy name' })
+      );
+      expect(copyToClipboard).toHaveBeenCalledWith('bytesDisplayName');
+    });
+
+    it('leaves out the commands that EuiDataGrid leaves out', async () => {
+      const { rerender } = renderGrid({
+        customGridColumnsConfiguration: {
+          bytes: ({ column }) => ({ ...column, actions: false }),
+        },
+      });
+      // The menu button shows only while its header is hovered or has focus.
+      expect(await screen.findByRole('button', { name: /^name\./ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^bytes\./ })).toBeNull();
+
+      rerender({ columns: [] });
+      // The Summary has no name to copy, and nothing to reset or edit here.
+      expect(getItemLabels(await openHeaderMenu('Summary'))).toEqual(['Copy column']);
+
+      rerender({ columns: [], renderMode: 'non-interactive' });
+      expect(screen.queryByTestId('discoverDataGridHeaderMenuButton')).toBeNull();
+    });
+  });
 });

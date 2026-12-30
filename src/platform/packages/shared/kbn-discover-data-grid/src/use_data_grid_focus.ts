@@ -17,8 +17,10 @@ import type {
   DataGridCommandResult,
 } from './data_grid_api';
 import {
+  HEADER_ROW_ID,
   areDataGridCellAddressesEqual,
   getFirstDataGridCell,
+  isDataGridHeaderAddress,
   reconcileDataGridActiveCell,
 } from './data_grid_navigation';
 
@@ -29,10 +31,11 @@ interface PendingFocusCommand {
 }
 
 interface UseDataGridFocusOptions {
+  /** The header row's ID, while the header is shown, then the body rows' IDs. */
   readonly rowIds: readonly string[];
   readonly columnIds: readonly string[];
   readonly gridRef: RefObject<HTMLDivElement>;
-  readonly scrollToRow: (rowIndex: number) => boolean;
+  readonly scrollToRow: (rowId: string) => boolean;
   readonly getFirstRowIdInView: () => string | undefined;
   readonly onCommandFailure: (reason: DataGridCommandFailureReason) => void;
   readonly onRowsBecameEmpty: () => void;
@@ -94,6 +97,23 @@ export const scrollElementIntoView = (element: HTMLElement): void => {
   }
 };
 
+// The header row sticks to the top of the grid, where scrolling a header into view would also scroll
+// the rows below the grid's scroll padding, in Chromium and WebKit. So a header scrolls only along the
+// row, by as little as it needs.
+const scrollHeaderIntoView = (header: HTMLElement, grid: HTMLElement): void => {
+  const { left, right } = header.getBoundingClientRect();
+  const viewStart = grid.getBoundingClientRect().left + grid.clientLeft;
+  const viewEnd = viewStart + grid.clientWidth;
+  if (left < viewStart) {
+    grid.scrollLeft -= viewStart - left;
+  } else if (right > viewEnd) {
+    grid.scrollLeft += Math.min(right - viewEnd, left - viewStart);
+  }
+};
+
+const hasBodyRows = (rowIds: readonly string[]): boolean =>
+  rowIds.some((rowId) => rowId !== HEADER_ROW_ID);
+
 /** Whether text is selected on the page, which the grid's copy and its clicks leave alone. */
 export const hasExplicitTextSelection = (): boolean => {
   const selection = window.getSelection();
@@ -125,8 +145,8 @@ export const useDataGridFocus = ({
   activeCellRef.current = activeCell;
 
   // Until the user or a command first moves focus into the grid, the first cell only holds the
-  // composite tab stop: the grid does not retain its row, and the first entry focuses the first row
-  // in view instead.
+  // composite tab stop: the grid does not retain its row, and the first entry focuses the first
+  // header, or without a visible header the first row in view, instead.
   const [hasEntered, setHasEntered] = useState(false);
 
   // Maps logical cell addresses to the DOM elements that are currently mounted.
@@ -180,20 +200,16 @@ export const useDataGridFocus = ({
     onCommandFailureRef.current(reason);
   }, []);
 
-  // Validates a logical address and resolves its current row index for virtualization.
+  // Validates a logical address, returning why it cannot be focused, if it cannot.
   const resolveAddress = useCallback(
-    (
-      address: DataGridCellAddress
-    ): { readonly rowIndex: number } | { readonly failure: DataGridCommandFailureReason } => {
+    (address: DataGridCellAddress): DataGridCommandFailureReason | undefined => {
       const { rowIds: currentRowIds, columnIds: currentColumnIds } = modelRef.current;
-      const rowIndex = currentRowIds.indexOf(address.rowId);
-      if (rowIndex < 0) {
-        return { failure: 'row_not_found' };
+      if (!currentRowIds.includes(address.rowId)) {
+        return 'row_not_found';
       }
       if (!currentColumnIds.includes(address.columnId)) {
-        return { failure: 'column_not_found' };
+        return 'column_not_found';
       }
-      return { rowIndex };
     },
     []
   );
@@ -206,27 +222,32 @@ export const useDataGridFocus = ({
       setHasEntered(true);
       lostOwnedFocusRef.current = null;
       focusOwnershipRef.current = null;
-      scrollElementIntoView(element);
+      const grid = gridRef.current;
+      if (isDataGridHeaderAddress(address) && grid) {
+        scrollHeaderIntoView(element, grid);
+      } else {
+        scrollElementIntoView(element);
+      }
       element.focus({ preventScroll: true });
     },
-    []
+    [gridRef]
   );
 
   // Runs a cancellable focus transaction, waiting for the target cell to mount when needed.
   const focusCell = useCallback<DataGridApi['focusCell']>(
     (address) => {
       cancelPendingFocus('superseded');
-      const resolution = resolveAddress(address);
-      if ('failure' in resolution) {
-        onCommandFailureRef.current(resolution.failure);
-        return Promise.resolve({ status: 'failed', reason: resolution.failure });
+      const failure = resolveAddress(address);
+      if (failure) {
+        onCommandFailureRef.current(failure);
+        return Promise.resolve({ status: 'failed', reason: failure });
       }
 
       const generation = focusRequestGenerationRef.current;
       focusOwnershipRef.current = generation;
       const cellElement = getAddressedElement(cellElementsRef.current, address);
       if (cellElement) {
-        if (!scrollToRowRef.current(resolution.rowIndex)) {
+        if (!scrollToRowRef.current(address.rowId)) {
           focusOwnershipRef.current = null;
           onCommandFailureRef.current('scroll_failed');
           return Promise.resolve({ status: 'failed', reason: 'scroll_failed' });
@@ -238,7 +259,7 @@ export const useDataGridFocus = ({
       const result = new Promise<DataGridCommandResult>((resolve) => {
         pendingFocusRef.current = { address, generation, resolve };
       });
-      if (!scrollToRowRef.current(resolution.rowIndex)) {
+      if (!scrollToRowRef.current(address.rowId)) {
         failPendingFocus('scroll_failed');
       }
       return result;
@@ -250,13 +271,13 @@ export const useDataGridFocus = ({
   const scrollToCell = useCallback<DataGridApi['scrollToCell']>(
     (address) => {
       cancelPendingFocus('superseded');
-      const resolution = resolveAddress(address);
-      if ('failure' in resolution) {
-        onCommandFailureRef.current(resolution.failure);
-        return Promise.resolve({ status: 'failed', reason: resolution.failure });
+      const failure = resolveAddress(address);
+      if (failure) {
+        onCommandFailureRef.current(failure);
+        return Promise.resolve({ status: 'failed', reason: failure });
       }
 
-      if (!scrollToRowRef.current(resolution.rowIndex)) {
+      if (!scrollToRowRef.current(address.rowId)) {
         onCommandFailureRef.current('scroll_failed');
         return Promise.resolve({ status: 'failed', reason: 'scroll_failed' });
       }
@@ -287,12 +308,12 @@ export const useDataGridFocus = ({
         pendingFocus.generation === focusOwnershipRef.current &&
         areDataGridCellAddressesEqual(pendingFocus.address, address)
       ) {
-        const resolution = resolveAddress(address);
-        if ('failure' in resolution) {
-          failPendingFocus(resolution.failure);
+        const failure = resolveAddress(address);
+        if (failure) {
+          failPendingFocus(failure);
           return;
         }
-        if (!scrollToRowRef.current(resolution.rowIndex)) {
+        if (!scrollToRowRef.current(address.rowId)) {
           failPendingFocus('scroll_failed');
           return;
         }
@@ -324,30 +345,32 @@ export const useDataGridFocus = ({
   );
 
   // Focus entering the grid goes to the active cell, brought into view. The first entry goes to the
-  // first cell of the first row in view instead, without scrolling the rows, and the cell's own focus
-  // handler makes it active.
+  // first header instead, or, while the header is hidden, to the first cell of the first row in view,
+  // without scrolling the rows, and the cell's own focus handler makes it active.
   const enterGrid = useCallback(() => {
     const grid = gridRef.current;
     if (!activeCell) {
       grid?.focus();
       return;
     }
-    const rowId = hasEntered ? undefined : getFirstRowIdInView();
-    const [columnId] = columnIds;
-    const firstCellInView =
-      rowId !== undefined && columnId !== undefined
-        ? getAddressedElement(cellElementsRef.current, { rowId, columnId })
-        : undefined;
-    if (firstCellInView) {
-      // The first column starts at the grid's inline start, so scrolling there reveals the cell.
-      if (grid) {
-        grid.scrollLeft = 0;
+    if (!hasEntered) {
+      const rowId = rowIds[0] === HEADER_ROW_ID ? HEADER_ROW_ID : getFirstRowIdInView();
+      const [columnId] = columnIds;
+      const firstCell =
+        rowId !== undefined && columnId !== undefined
+          ? getAddressedElement(cellElementsRef.current, { rowId, columnId })
+          : undefined;
+      if (firstCell) {
+        // The first column starts at the grid's inline start, so scrolling there reveals the cell.
+        if (grid) {
+          grid.scrollLeft = 0;
+        }
+        firstCell.focus({ preventScroll: true });
+        return;
       }
-      firstCellInView.focus({ preventScroll: true });
-      return;
     }
     void focusCell(activeCell);
-  }, [activeCell, columnIds, focusCell, getFirstRowIdInView, gridRef, hasEntered]);
+  }, [activeCell, columnIds, focusCell, getFirstRowIdInView, gridRef, hasEntered, rowIds]);
 
   // Cancels pending work when the grid no longer owns browser focus.
   const releaseFocusOwnership = useCallback(() => {
@@ -371,10 +394,10 @@ export const useDataGridFocus = ({
 
     const pendingFocus = pendingFocusRef.current;
     if (pendingFocus) {
-      const resolution = resolveAddress(pendingFocus.address);
-      if ('failure' in resolution) {
-        failPendingFocus(resolution.failure);
-      } else if (rowOrderChanged && !scrollToRowRef.current(resolution.rowIndex)) {
+      const failure = resolveAddress(pendingFocus.address);
+      if (failure) {
+        failPendingFocus(failure);
+      } else if (rowOrderChanged && !scrollToRowRef.current(pendingFocus.address.rowId)) {
         failPendingFocus('scroll_failed');
       }
     }
@@ -394,11 +417,11 @@ export const useDataGridFocus = ({
 
     activeCellRef.current = reconciledActiveCell;
     setActiveCell(reconciledActiveCell);
+    if (hasBodyRows(previousModel.rowIds) && !hasBodyRows(rowIds)) {
+      onRowsBecameEmptyRef.current();
+    }
 
     if (!reconciledActiveCell) {
-      if (previousModel.rowIds.length > 0 && rowIds.length === 0) {
-        onRowsBecameEmptyRef.current();
-      }
       if (lostOwnedFocusRef.current) {
         lostOwnedFocusRef.current = null;
         gridRef.current?.focus({ preventScroll: true });

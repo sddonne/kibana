@@ -1728,6 +1728,7 @@ const InternalUnifiedDataTable = React.forwardRef<
                 rowLineHeight={rowHeightsOptions.lineHeight}
                 isCompressed={dataGridDensity === DataGridDensity.COMPACT}
                 isInteractive={isInteractive}
+                editField={editField}
                 showSelection={isInteractive && controlColumnIds.includes(SELECT_ROW)}
                 showExpand={
                   isInteractive && canSetExpandedDoc && controlColumnIds.includes(OPEN_DETAILS)

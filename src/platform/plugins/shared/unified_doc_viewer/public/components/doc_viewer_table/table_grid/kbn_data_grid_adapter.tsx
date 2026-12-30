@@ -89,7 +89,13 @@ export const KbnDataGridAdapter = <TRow extends object>({
           ariaLabel: label,
           // Decorative, as the grid names the header with `ariaLabel`. The icon has no tab stop, so
           // its tooltip opens on hover only.
-          header: <EuiIconTip type="info" content={label} iconProps={{ tabIndex: undefined }} />,
+          header: (
+            <EuiIconTip
+              type="info"
+              content={label}
+              iconProps={{ tabIndex: undefined, 'aria-hidden': true }}
+            />
+          ),
           width,
           renderCell: ({ row, rowId, columnId }) => (
             <div css={styles.controlContent}>

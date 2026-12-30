@@ -24,6 +24,7 @@ import {
 import { i18n } from '@kbn/i18n';
 
 import type { DataGridCellAction } from './data_grid_column';
+import { NAVIGATION_KEYS } from './data_grid_navigation';
 
 /**
  * The part of the viewport, in viewport coordinates, where the grid shows its cells. The details
@@ -60,18 +61,6 @@ interface DataGridCellDetailsPlacement {
   readonly inlineSize: number;
   readonly maxBlockSize: number;
 }
-
-// Keys that would move the grid.
-const NAVIGATION_KEYS = new Set<string>([
-  keys.ARROW_UP,
-  keys.ARROW_DOWN,
-  keys.ARROW_LEFT,
-  keys.ARROW_RIGHT,
-  keys.HOME,
-  keys.END,
-  keys.PAGE_UP,
-  keys.PAGE_DOWN,
-]);
 
 const EDGE_INSET = 4;
 const MIN_INLINE_SIZE = 400;

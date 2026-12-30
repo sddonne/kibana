@@ -14,6 +14,7 @@ The package currently provides:
 - declarative column sizing and pointer column resizing;
 - density and appearance options;
 - semantic cell actions and cell details, declared per column;
+- column header menus, declared per column;
 - grid markup styled with EUI design tokens;
 - stable logical cell focus, a single composite tab stop, and baseline grid keyboard navigation;
 - semantic focus and scroll commands addressed by row and column ID.
@@ -225,6 +226,28 @@ columnHelper.accessor({
   action. By default the tab shows every action. A column without `renderDetails` shows every
   action in its tab whatever the count, since it has no details to show the others in.
 
+## Column headers
+
+A header can render any content, including interactive content such as a link. Commands on a whole
+column go in its `headerActions`, which its header shows in a menu:
+
+```tsx
+columnHelper.accessor({
+  id: 'value',
+  header: 'Value',
+  headerActions: [
+    { id: 'copyName', label: 'Copy name', icon: 'copy', onExecute: () => copyToClipboard('value') },
+  ],
+  // …
+});
+```
+
+- The menu's button shows while its header is hovered or has focus. Clicking it, or pressing Enter
+  on the header, opens the menu. Clicking the rest of the header does not.
+- The menu shows the actions in the order given. A `disabled` action shows but cannot run.
+- Running an action closes the menu, returns focus to the header, and announces the action's
+  `announcement` politely, for a result that focus cannot convey.
+
 ## Control columns and row headers
 
 Row-level controls, such as a button that pins a row, go in `leadingControlColumns`, which come
@@ -277,12 +300,15 @@ const revealStyles = css({ opacity: DATA_GRID_REVEAL });
 
 ## Keyboard and focus behavior
 
-The first time focus enters the grid, it goes to the first body cell of the first row in view, or of
-the row that spans the viewport when no row starts in it. The rows do not scroll, but a grid scrolled
-sideways scrolls back to its first column. The last surviving
-logical cell is restored on later entry, and an empty grid uses the named grid itself as its tab
-stop. Static headers are semantic but
-are not part of the keyboard navigation plane.
+While the header is shown, it is the first row of the keyboard navigation, and each column header is
+a cell in it. A hidden header is only for assistive technology and never takes focus.
+
+The first time focus enters the grid, it goes to the first column header. With a hidden header, it
+goes to the first body cell of the first row in view, or of the row that spans the viewport when no
+row starts in it, and the rows do not scroll. Either way, a grid scrolled sideways scrolls back to
+its first column. The last surviving logical cell is restored on later entry. When the focused grid
+loses all its rows, focus moves to the header, and a grid without rows or a visible header uses the
+named grid itself as its tab stop.
 
 The active cell's row stays rendered while it is scrolled out of view, so focus, including focus
 inside the cell's content, survives scrolling. Keys keep working from there, and arrow keys scroll
@@ -293,6 +319,9 @@ are reordered, focus stays on the same logical row and the viewport does not mov
 - Arrow keys move one cell without wrapping.
 - Home and End move to the first and last cell in the current row.
 - Ctrl/Cmd+Home and Ctrl/Cmd+End move to the first and last body cell.
+- On a header with a menu, Enter opens the menu and moves focus to its first enabled action. Up and
+  Down move through the actions, wrapping, and Enter runs one. F2, and Enter on a header without a
+  menu, move into the header's content, as in a cell.
 - In a column with details, Enter opens the active cell's details. In a control column with
   `onActivate`, Enter and Space activate the cell, focus stays on it, and the grid announces the
   result. F2, and Enter in other columns, move focus to the cell's first focusable element, taking
@@ -310,13 +339,15 @@ are reordered, focus stays on the same logical row and the viewport does not mov
 - Enter on the cell, or Expand cell in its tab, opens the cell's details and moves focus into them.
   Tab and Shift+Tab wrap inside them, through their content, then the actions. Arrow keys, Home,
   End, Page Up, and Page Down stay in them, and never move the grid or reach its host.
-- Escape is layered. In the details it closes them and returns focus to the cell. Inside the cell it
-  returns focus to the cell. On the cell itself the grid does not handle it, so a host such as an
+- Escape is layered. In the details it closes them and returns focus to the cell. In a header's
+  menu it closes the menu and returns focus to the header. Inside the cell it returns focus to the
+  cell. On the cell itself the grid does not handle it, so a host such as an
   overlay flyout may. A host only sees an Escape pressed on the cell itself.
 - The browser's copy command copies the column-provided text value unless the user has an explicit
   text selection. A control cell has no value, so copying from it leaves the clipboard alone and
   announces that. Multi-cell text selections are copied as tab-separated columns and
-  newline-separated rows, without control columns, matching EUIDataGrid.
+  newline-separated rows, without control columns, matching EUIDataGrid. A header has no value, so
+  copying from it is left to the browser.
 
 The grid stays a single Tab stop even when read-only cell content contains incidental focusables,
 such as links rendered by a field formatter. Those elements are never Tab stops: keyboard users reach
@@ -324,10 +355,10 @@ them with F2, or with Enter, which opens the cell's details in a column with the
 clickable and reachable through screen-reader link navigation.
 
 - Visually hidden focus guards before and after the grid catch Tab and Shift+Tab entry and move focus
-  to the first row in view on the first entry, and later to the logical active cell, scrolling to it
-  if it is out of view.
-- Tab and Shift+Tab from a cell, or from an empty grid, hand focus to the matching guard, and the
-  browser's default Tab continues from there, past the grid.
+  to the first header, or with a hidden header the first row in view, on the first entry, and later
+  to the logical active cell, scrolling to it if it is out of view.
+- Tab and Shift+Tab from a cell or header, or from an empty grid, hand focus to the matching guard,
+  and the browser's default Tab continues from there, past the grid.
 
 Consumers that need semantic control can pass `apiRef` and call `focusCell` or `scrollToCell` with a
 stable `{ rowId, columnId }` address. Commands return explicit completed, failed, or cancelled

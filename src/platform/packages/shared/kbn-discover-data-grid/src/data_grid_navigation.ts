@@ -11,15 +11,37 @@ import { keys } from '@elastic/eui';
 
 import type { DataGridCellAddress } from './data_grid_api';
 
+/**
+ * The header row's ID in keyboard navigation, where the header row, while it is shown, comes before
+ * the body rows. Row IDs are never empty, so no row has it.
+ */
+export const HEADER_ROW_ID = '';
+
 interface DataGridNavigationModel {
+  /** The header row's ID, while the header is shown, then the body rows' IDs. */
   readonly rowIds: readonly string[];
   readonly columnIds: readonly string[];
 }
+
+/** Keys that would move the grid. */
+export const NAVIGATION_KEYS: ReadonlySet<string> = new Set([
+  keys.ARROW_UP,
+  keys.ARROW_DOWN,
+  keys.ARROW_LEFT,
+  keys.ARROW_RIGHT,
+  keys.HOME,
+  keys.END,
+  keys.PAGE_UP,
+  keys.PAGE_DOWN,
+]);
 
 export interface DataGridNavigationIntent {
   readonly handled: boolean;
   readonly target?: DataGridCellAddress;
 }
+
+export const isDataGridHeaderAddress = ({ rowId }: DataGridCellAddress): boolean =>
+  rowId === HEADER_ROW_ID;
 
 export const areDataGridCellAddressesEqual = (
   first: DataGridCellAddress | null,
@@ -66,8 +88,9 @@ export const getDataGridNavigationIntent = (
       nextColumnIndex += 1;
       break;
     case keys.HOME:
+      // Ctrl/Cmd+Home goes to the first body cell, below the header.
       if (isPrimaryModifierPressed) {
-        nextRowIndex = 0;
+        nextRowIndex = rowIds[0] === HEADER_ROW_ID ? 1 : 0;
       }
       nextColumnIndex = 0;
       break;

@@ -54,6 +54,7 @@ import {
 } from '../source_document_json_mode';
 import { SourcePopoverContent } from '../source_popover_content';
 import { CustomCell } from './custom_cell';
+import { getHeaderActions } from './get_header_actions';
 import { useDefaultCellActions } from './use_default_cell_actions';
 import { useTriggerActions } from './use_trigger_actions';
 
@@ -134,6 +135,7 @@ interface DiscoverDataGridProps
   displayedRows: DataTableRecord[];
   visibleColumns: string[];
   isInteractive: boolean;
+  editField?: (fieldName: string) => void;
   showSelection: boolean;
   showExpand: boolean;
   pagination?: Required<EuiDataGridPaginationProps>;
@@ -164,6 +166,7 @@ export const DiscoverDataGrid = ({
   rowLineHeight,
   isCompressed,
   isInteractive,
+  editField,
   showSelection,
   showExpand,
   pagination,
@@ -187,7 +190,7 @@ export const DiscoverDataGrid = ({
     [displayedRows, offset, pageSize]
   );
 
-  const { fieldFormats, uiActions, toastNotifications } = services;
+  const { fieldFormats, uiActions, toastNotifications, dataViewFieldEditor } = services;
   const fields = useMemo(
     () =>
       visibleColumns.map((fieldName) =>
@@ -266,8 +269,11 @@ export const DiscoverDataGrid = ({
   }, [showSelection, showExpand, offset, selectionRef]);
 
   const headerRowHeight = deserializeHeaderRowHeight(headerRowHeightLines);
+  const rowsCount = displayedRows.length;
   const columns = useMemo(() => {
     const cellProps = { dataView, dataSource, fieldFormats };
+    const hasEditDataViewPermission = () =>
+      Boolean(dataViewFieldEditor?.userPermissions?.editIndexPattern());
     return visibleColumns.map((columnId, columnIndex) => {
       const field = fields[columnIndex];
       const registered = triggerActions?.[columnIndex];
@@ -407,9 +413,11 @@ export const DiscoverDataGrid = ({
           </span>
         );
       };
+      const columnDisplayName = configured?.displayAsText ?? displayAsText;
       return columnHelper.accessor({
         id: getFieldColumnId(columnId),
         header: configured?.display ?? configured?.displayAsText ?? display ?? displayAsText,
+        ariaLabel: columnDisplayName,
         sizing: {
           defaultWidth: width,
           grow: width ? 0 : 1,
@@ -440,6 +448,23 @@ export const DiscoverDataGrid = ({
             )
           : undefined,
         renderCell: (context) => renderValue(context, false),
+        // Profiles that turn off a column's actions turn off UDT's header commands.
+        headerActions:
+          isInteractive && configured?.actions !== false
+            ? getHeaderActions({
+                fieldName: columnId,
+                columnDisplayName,
+                field,
+                dataView,
+                savedWidth: getColumnOverride(settings?.columns, columnId)?.width ?? 0,
+                rowsCount,
+                toastNotifications,
+                valueToStringConverter,
+                onResize,
+                editField,
+                hasEditDataViewPermission,
+              })
+            : undefined,
       });
     });
   }, [
@@ -470,6 +495,11 @@ export const DiscoverDataGrid = ({
     valueToStringConverter,
     fieldFormats,
     isInteractive,
+    dataViewFieldEditor,
+    rowsCount,
+    toastNotifications,
+    onResize,
+    editField,
   ]);
 
   const columnWidths = useMemo((): DataGridColumnWidths => {

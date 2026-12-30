@@ -38,4 +38,5 @@ export {
   type DataGridColumnOptions,
   type DataGridColumnSizing,
   type DataGridControlColumn,
+  type DataGridHeaderAction,
 } from './src/data_grid_column';

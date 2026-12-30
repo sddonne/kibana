@@ -51,7 +51,7 @@ const pinnedRowIds: string[] = [];
 const pinColumn: DataGridControlColumn<FieldRow> = {
   id: 'pin',
   ariaLabel: 'Pin field',
-  header: <span>Decorative pin</span>,
+  header: <span aria-hidden={true}>Decorative pin</span>,
   width: 32,
   renderCell: ({ rowId }) => (
     <button type="button" onClick={() => pinnedRowIds.push(rowId)}>
@@ -115,15 +115,41 @@ describe('DataGrid control columns', () => {
     ).toEqual(['1', '2', '3']);
   });
 
-  it('names the control header with text and hides its decorative header from assistive technology', () => {
-    renderGrid();
+  it('names a control header by its label, then its content, and moves into its button on Enter or F2 and out on Escape or F2', async () => {
+    const user = userEvent.setup();
+    renderGrid({
+      leadingControlColumns: [
+        {
+          ...pinColumn,
+          header: (
+            <button type="button" onClick={() => pinnedRowIds.push('all')}>
+              Pin all
+            </button>
+          ),
+        },
+      ],
+    });
+    const header = screen.getByRole('columnheader', { name: 'Pin field Pin all' });
+    const button = within(header).getByRole('button', { name: 'Pin all' });
 
-    const header = screen.getByRole('columnheader', { name: 'Pin field' });
-
-    expect(header.hasAttribute('aria-label')).toBe(false);
-    expect(within(header).getByText('Decorative pin').closest('[aria-hidden="true"]')).not.toBe(
-      null
+    await user.tab();
+    await user.tab();
+    expect(header).toHaveFocus();
+    expect(header).toHaveAccessibleDescription(
+      "Press the Enter key to interact with this cell's contents."
     );
+
+    await user.keyboard('{Enter}');
+    expect(button).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(pinnedRowIds).toEqual(['all']);
+    await user.keyboard('{Escape}');
+    expect(header).toHaveFocus();
+
+    await user.keyboard('{F2}');
+    expect(button).toHaveFocus();
+    await user.keyboard('{F2}');
+    expect(header).toHaveFocus();
   });
 
   it('gives control columns no resize handle', () => {
@@ -156,13 +182,15 @@ describe('DataGrid control columns', () => {
     );
   });
 
-  it('enters the grid on the control cell, moves into the control on Enter, and returns on Escape', async () => {
+  it('enters the grid on the control header, moves into a control cell on Enter, and returns on Escape', async () => {
     const user = userEvent.setup();
     renderGrid();
     const cell = screen.getByRole('gridcell', { name: 'Pin field-0' });
 
     await user.tab();
     await user.tab();
+    expect(screen.getByRole('columnheader', { name: 'Pin field' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
     await waitFor(() => expect(cell).toHaveFocus());
 
     await user.keyboard('{Enter}');
@@ -191,6 +219,7 @@ describe('DataGrid control columns', () => {
       const cell = screen.getByRole('gridcell', { name: 'Pin field-0' });
       await user.tab();
       await user.tab();
+      await user.keyboard('{ArrowDown}');
       await waitFor(() => expect(cell).toHaveFocus());
 
       await user.keyboard('{Enter}');
@@ -209,6 +238,7 @@ describe('DataGrid control columns', () => {
       const cell = screen.getByRole('gridcell', { name: 'Pin field-0' });
       await user.tab();
       await user.tab();
+      await user.keyboard('{ArrowDown}');
       await waitFor(() => expect(cell).toHaveFocus());
 
       expect(cell).toHaveAccessibleDescription('Press the Enter key to activate this cell.');

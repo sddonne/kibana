@@ -21,6 +21,8 @@ interface DataGridAnnouncements {
   readonly detailsEntryHintId: string;
   readonly activationHint: React.ReactElement;
   readonly activationHintId: string;
+  readonly headerMenuHint: React.ReactElement;
+  readonly headerMenuHintId: string;
   /** Announces a consumer's message, such as the result of a control cell's action. */
   readonly announce: (message: string) => void;
   readonly announceCopySuccess: () => void;
@@ -42,6 +44,7 @@ export const useDataGridAnnouncements = (): DataGridAnnouncements => {
   const contentEntryHintId = useId();
   const detailsEntryHintId = useId();
   const activationHintId = useId();
+  const headerMenuHintId = useId();
   const [announcement, setAnnouncement] = useState<AnnouncementEvent>();
   const announce = useCallback((message: string) => {
     setAnnouncement((previous) => ({ id: (previous?.id ?? 0) + 1, message }));
@@ -155,6 +158,14 @@ export const useDataGridAnnouncements = (): DataGridAnnouncements => {
       </span>
     ),
     activationHintId,
+    headerMenuHint: (
+      <span id={headerMenuHintId} hidden>
+        {i18n.translate('discoverDataGrid.accessibility.headerMenuEntryDescription', {
+          defaultMessage: "Press the Enter key to view this column's actions.",
+        })}
+      </span>
+    ),
+    headerMenuHintId,
     announce,
     announceCopySuccess,
     announceCopyFailure,

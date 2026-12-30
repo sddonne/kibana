@@ -10,11 +10,15 @@
 import React, { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FocusEvent, KeyboardEvent, ReactNode, RefObject } from 'react';
 import type { SerializedStyles } from '@emotion/react';
-import { keys, tabularCopyMarkers } from '@elastic/eui';
+import { keys } from '@elastic/eui';
 import { tabbable } from 'tabbable';
 
 import type { DataGridCellAddress, DataGridCommandResult } from './data_grid_api';
 import { DataGridCellActions } from './data_grid_cell_actions';
+import {
+  handleDataGridCellContentKeyDown,
+  handleDataGridCellKeyDown,
+} from './data_grid_cell_keyboard';
 import type { DataGridDetailsBoundary, DataGridDetailsCloseFocus } from './data_grid_cell_details';
 import { DataGridCellDetails } from './data_grid_cell_details';
 import type { DataGridColumn } from './data_grid_column';
@@ -23,14 +27,13 @@ import {
   getDataGridCellActions,
   getDataGridCellActivation,
   getDataGridCellTabActions,
+  getDataGridCopyMarkers,
   hasDataGridCellDetails,
-  isDataGridControlColumn,
   isDataGridRowHeaderColumn,
   mayShowDataGridCellActions,
   renderDataGridCell,
   renderDataGridCellDetails,
 } from './data_grid_column';
-import { getDataGridNavigationIntent } from './data_grid_navigation';
 import { hasExplicitTextSelection, scrollElementIntoView } from './use_data_grid_focus';
 
 interface DataGridCellProps<TRow extends object> {
@@ -66,20 +69,6 @@ interface DataGridCellProps<TRow extends object> {
 
 /** Where focus is, relative to the cell: elsewhere, on the gridcell, or inside its content. */
 type CellFocus = 'outside' | 'cell' | 'content';
-
-// Returns the tab stop after (or before) the one holding the target, wrapping around the cell.
-const getWrappedTabStop = (
-  tabStops: ReadonlyArray<HTMLElement | SVGElement>,
-  target: Node,
-  backwards: boolean
-): HTMLElement | SVGElement => {
-  const ownIndex = tabStops.findIndex((tabStop) => tabStop === target);
-  const currentIndex =
-    ownIndex >= 0 ? ownIndex : tabStops.findLastIndex((tabStop) => tabStop.contains(target));
-  const start = currentIndex >= 0 ? currentIndex : backwards ? 0 : -1;
-  const step = backwards ? -1 : 1;
-  return tabStops[(start + step + tabStops.length) % tabStops.length];
-};
 
 const DataGridCellComponent = <TRow extends object>({
   rowId,
@@ -226,38 +215,10 @@ const DataGridCellComponent = <TRow extends object>({
     }
   }, [isDetailsOpen, returnFocusToCell]);
 
-  // Inside the content, Escape and F2 return to the cell and Tab wraps among the cell's tab stops.
-  // Unhandled keys, and Tab in content without tab stops, are left to the grid and browser.
-  const onContentKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => {
-      const { key, shiftKey, target, currentTarget: cellElement } = event;
-      if (event.defaultPrevented || !(target instanceof Node) || !cellElement.contains(target)) {
-        return;
-      }
-
-      if (key === keys.ESCAPE || key === keys.F2) {
-        event.preventDefault();
-        event.stopPropagation();
-        void focusCell(stableAddress);
-        return;
-      }
-      if (key !== keys.TAB) {
-        return;
-      }
-      const tabStops = tabbable(cellElement);
-      if (tabStops.length === 0) {
-        return;
-      }
-      event.preventDefault();
-      getWrappedTabStop(tabStops, target, shiftKey).focus();
-    },
-    [focusCell, stableAddress]
-  );
-
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
       if (event.target !== event.currentTarget) {
-        onContentKeyDown(event);
+        handleDataGridCellContentKeyDown(event, returnFocusToCell);
         return;
       }
 
@@ -274,30 +235,13 @@ const DataGridCellComponent = <TRow extends object>({
         return;
       }
 
-      if (event.key === keys.ENTER || event.key === keys.F2) {
-        const [firstTabStop] = tabbable(event.currentTarget);
-        if (firstTabStop) {
-          event.preventDefault();
-          firstTabStop.focus();
-          announceCellContentEntered();
-        }
-        return;
-      }
-
-      const navigationIntent = getDataGridNavigationIntent(
-        { rowIds, columnIds },
-        stableAddress,
-        event.key,
-        event.ctrlKey || event.metaKey
-      );
-      if (!navigationIntent.handled) {
-        return;
-      }
-
-      event.preventDefault();
-      if (navigationIntent.target) {
-        void focusCell(navigationIntent.target);
-      }
+      handleDataGridCellKeyDown(event, {
+        address: stableAddress,
+        rowIds,
+        columnIds,
+        focusCell,
+        onContentEntered: announceCellContentEntered,
+      });
     },
     [
       activate,
@@ -307,8 +251,8 @@ const DataGridCellComponent = <TRow extends object>({
       columnIds,
       focusCell,
       hasDetails,
-      onContentKeyDown,
       openDetails,
+      returnFocusToCell,
       rowIds,
       stableAddress,
     ]
@@ -331,13 +275,11 @@ const DataGridCellComponent = <TRow extends object>({
   } else if (hasContentTabStops || hasActionControls) {
     enterHintId = contentEntryHintId;
   }
-  // Control cells are left out of copied text. Other cells end with the tab or newline that separates
-  // them from the next cell in it.
-  const isControl = isDataGridControlColumn(column);
-  const copySeparator =
-    columnIndex === columnIds.length - 1
-      ? tabularCopyMarkers.hiddenNewline
-      : tabularCopyMarkers.hiddenTab;
+  const { start: copyStart, end: copyEnd } = getDataGridCopyMarkers(
+    column,
+    columnIndex,
+    columnIds.length
+  );
 
   return (
     <div
@@ -358,7 +300,7 @@ const DataGridCellComponent = <TRow extends object>({
       onMouseEnter={mayShowActions ? onMouseEnter : undefined}
       onMouseLeave={mayShowActions ? onMouseLeave : undefined}
     >
-      {isControl && tabularCopyMarkers.hiddenNoCopyBoundary}
+      {copyStart}
       {mayShowActions ? <div id={contentId}>{content}</div> : content}
       {hasActionControls && (
         <DataGridCellActions
@@ -374,7 +316,7 @@ const DataGridCellComponent = <TRow extends object>({
           getBoundary={getDetailsBoundary}
         />
       )}
-      {isControl ? tabularCopyMarkers.hiddenNoCopyBoundary : copySeparator}
+      {copyEnd}
       {isDetailsOpen && (
         <DataGridCellDetails
           cellRef={cellRef}

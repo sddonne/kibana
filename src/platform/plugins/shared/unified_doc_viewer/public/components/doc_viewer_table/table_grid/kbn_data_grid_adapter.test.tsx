@@ -432,7 +432,7 @@ describe('KbnDataGridAdapter', () => {
         throw new Error('Expected the pin column header to show an info icon.');
       }
 
-      // The grid names the header with hidden text, so the icon is decorative and takes no focus.
+      // The grid names the header with its label, so the icon is decorative and takes no focus.
       expect(icon.closest('[aria-hidden="true"]')).not.toBeNull();
       expect(icon).not.toHaveAttribute('tabindex');
       await user.hover(icon);
@@ -440,7 +440,7 @@ describe('KbnDataGridAdapter', () => {
       expect(await screen.findByRole('tooltip')).toHaveTextContent('Pin field column');
     });
 
-    it('takes one Tab stop, entered on the first pin cell', async () => {
+    it('takes one Tab stop, entered on the pin header and kept on the pin cell focused last', async () => {
       const user = userEvent.setup();
       render(
         <>
@@ -454,6 +454,8 @@ describe('KbnDataGridAdapter', () => {
 
       await user.click(before);
       await user.tab();
+      expect(screen.getByRole('columnheader', { name: 'Pin field column' })).toHaveFocus();
+      await user.keyboard('{ArrowDown}');
       expect(getPinCell('field0')).toHaveFocus();
       await user.tab();
       expect(after).toHaveFocus();
