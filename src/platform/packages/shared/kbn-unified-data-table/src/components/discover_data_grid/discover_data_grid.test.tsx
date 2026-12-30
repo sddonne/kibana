@@ -682,6 +682,36 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
     expect(getSelectedDocNr()).toBe(1);
   });
 
+  describe('control headers', () => {
+    it('selects and deselects the rows of the current page from the selection header', async () => {
+      renderGrid({ ...paged, sort: [['bytes', 'desc']] });
+      const header = await screen.findByRole('columnheader', {
+        name: 'Select column Select all visible rows',
+      });
+
+      await userEvent.click(within(header).getByRole('checkbox'));
+      expect(screen.getByRole('checkbox', { name: "Select document '1'" })).toBeChecked();
+      expect(within(header).getByRole('checkbox')).toHaveAccessibleName(
+        'Deselect all visible rows'
+      );
+
+      await userEvent.click(screen.getByTestId('pagination-button-1'));
+      expect(within(header).getByRole('checkbox')).not.toBeChecked();
+      await userEvent.click(within(header).getByRole('checkbox'));
+      expect(screen.getByRole('checkbox', { name: "Select document '2'" })).toBeChecked();
+      await userEvent.click(within(header).getByRole('checkbox'));
+      expect(screen.getByRole('checkbox', { name: "Select document '2'" })).not.toBeChecked();
+    });
+
+    it("names the details header as EuiDataGrid's actions column and shows its tooltip", async () => {
+      renderGrid();
+      const header = await screen.findByRole('columnheader', { name: /^Actions column/ });
+
+      await userEvent.hover(within(header).getByTestId('unifiedDataTable_actionsColumnHeaderIcon'));
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Actions');
+    });
+  });
+
   describe('column widths', () => {
     beforeAll(() => {
       // JSDOM has no pointer capture, which keeps a drag's events on its handle in browsers.

@@ -40,6 +40,8 @@ interface DataGridHeaderCellProps<TRow extends object> {
     readonly cell: SerializedStyles;
     readonly cellMenuOpen: SerializedStyles;
     readonly content: SerializedStyles;
+    readonly controlCell: SerializedStyles;
+    readonly controlContent: SerializedStyles;
   };
   readonly children: ReactNode;
   /** Drawn at the header's inline end, for pointers only. */
@@ -186,7 +188,7 @@ export const DataGridHeaderCell = <TRow extends object>({
       aria-colindex={columnIndex + 1}
       aria-label={isControl ? undefined : column.ariaLabel}
       aria-describedby={enterHintId}
-      css={[styles.cell, isMenuOpen && styles.cellMenuOpen]}
+      css={[styles.cell, isControl && styles.controlCell, isMenuOpen && styles.cellMenuOpen]}
       onFocus={isHidden ? undefined : onFocus}
       onKeyDown={isHidden ? undefined : onKeyDown}
     >
@@ -196,7 +198,7 @@ export const DataGridHeaderCell = <TRow extends object>({
           <span>{column.ariaLabel}</span>
         </EuiScreenReaderOnly>
       )}
-      <div css={styles.content}>{children}</div>
+      <div css={isControl ? styles.controlContent : styles.content}>{children}</div>
       {hasMenu && (
         <DataGridHeaderMenu
           columnName={getColumnName(column)}

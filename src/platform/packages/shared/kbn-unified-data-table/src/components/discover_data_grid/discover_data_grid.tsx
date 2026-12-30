@@ -12,6 +12,7 @@ import { flushSync } from 'react-dom';
 import useLatest from 'react-use/lib/useLatest';
 import { css } from '@emotion/react';
 import {
+  EuiIconTip,
   EuiTablePagination,
   type EuiDataGridPaginationProps,
   type EuiDataGridStyle,
@@ -44,7 +45,10 @@ import {
   OPEN_DETAILS,
   SELECT_ROW,
 } from '../data_table_columns';
-import { DocumentSelectionCheckbox } from '../data_table_document_selection';
+import {
+  DocumentSelectionCheckbox,
+  SelectAllDocsOnPageCheckbox,
+} from '../data_table_document_selection';
 import { DocumentExpandButton } from '../data_table_expand_button';
 import type { UnifiedDataTableProps } from '../data_table';
 import { SourceDocument } from '../source_document';
@@ -231,6 +235,7 @@ export const DiscoverDataGrid = ({
         ariaLabel: i18n.translate('unifiedDataTable.selectColumnHeader', {
           defaultMessage: 'Select column',
         }),
+        header: <SelectAllDocsOnPageCheckbox rows={displayedRows} />,
         width: 32,
         renderCell: ({ row, displayIndex }) => (
           <DocumentSelectionCheckbox record={row} rowIndex={offset + displayIndex} />
@@ -256,9 +261,19 @@ export const DiscoverDataGrid = ({
     if (showExpand) {
       result.push({
         id: OPEN_DETAILS,
-        ariaLabel: i18n.translate('unifiedDataTable.grid.documentDetailsHeader', {
-          defaultMessage: 'Document details',
+        // Named and labelled as EuiDataGrid's actions column, which holds the same button.
+        ariaLabel: i18n.translate('unifiedDataTable.actionsColumnHeader', {
+          defaultMessage: 'Actions column',
         }),
+        header: (
+          <EuiIconTip
+            type="info"
+            content={i18n.translate('unifiedDataTable.controlColumnsActionHeader', {
+              defaultMessage: 'Actions',
+            })}
+            iconProps={{ 'data-test-subj': 'unifiedDataTable_actionsColumnHeaderIcon' }}
+          />
+        ),
         width: 32,
         renderCell: ({ row, displayIndex }) => (
           <DocumentExpandButton record={row} rowNumber={offset + displayIndex + 1} />
@@ -266,7 +281,7 @@ export const DiscoverDataGrid = ({
       });
     }
     return result;
-  }, [showSelection, showExpand, offset, selectionRef]);
+  }, [showSelection, showExpand, displayedRows, offset, selectionRef]);
 
   const headerRowHeight = deserializeHeaderRowHeight(headerRowHeightLines);
   const rowsCount = displayedRows.length;

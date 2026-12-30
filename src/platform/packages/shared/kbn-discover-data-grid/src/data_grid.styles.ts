@@ -170,6 +170,8 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       textOverflow: 'ellipsis',
       whiteSpace: 'nowrap',
     }),
+    controlHeaderCell: css({ justifyContent: 'center', padding: 0 }),
+    controlHeaderContent: css({ display: 'flex', flex: 'none' }),
     // A pointer-only hit area at the inline end of a header cell, with a line that shows while it is
     // hovered or dragged.
     resizeHandle: css({

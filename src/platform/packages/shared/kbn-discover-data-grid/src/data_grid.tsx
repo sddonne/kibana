@@ -437,6 +437,8 @@ export const DataGrid = <TRow extends object>({
     cell: styles.headerCell,
     cellMenuOpen: styles.headerCellMenuOpen,
     content: styles.headerContent,
+    controlCell: styles.controlHeaderCell,
+    controlContent: styles.controlHeaderContent,
   };
   const rowStyles = [
     styles.row,
