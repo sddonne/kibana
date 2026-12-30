@@ -108,10 +108,26 @@ export const getSelectAllButton = (rows: DataTableRecord[]) => () => (
   </>
 );
 
+/**
+ * Deselects the page's documents when any of them is selected, and otherwise selects them all.
+ * Returns whether it selected them.
+ */
+export const togglePageSelection = (
+  { getCountOfFilteredSelectedDocs, deselectSomeDocs, selectMoreDocs }: UseSelectedDocsState,
+  pageDocIds: string[]
+): boolean => {
+  if (getCountOfFilteredSelectedDocs(pageDocIds) > 0) {
+    deselectSomeDocs(pageDocIds);
+    return false;
+  }
+  selectMoreDocs(pageDocIds);
+  return true;
+};
+
 /** Selects every document on the current page, or deselects them when any is selected. */
 export const SelectAllDocsOnPageCheckbox = ({ rows }: { rows: DataTableRecord[] }) => {
   const { selectedDocsState, pageIndex, pageSize } = useContext(UnifiedDataTableContext);
-  const { getCountOfFilteredSelectedDocs, deselectSomeDocs, selectMoreDocs } = selectedDocsState;
+  const { getCountOfFilteredSelectedDocs } = selectedDocsState;
 
   const docIdsFromCurrentPage = useMemo(() => {
     return getDocIdsForCurrentPage(rows, pageIndex, pageSize);
@@ -158,15 +174,7 @@ export const SelectAllDocsOnPageCheckbox = ({ rows }: { rows: DataTableRecord[] 
       title={title}
       indeterminate={isIndeterminateForCurrentPage}
       checked={areDocsSelectedForCurrentPage}
-      onChange={(e) => {
-        const shouldClearSelection = isIndeterminateForCurrentPage || !e.target.checked;
-
-        if (shouldClearSelection) {
-          deselectSomeDocs(docIdsFromCurrentPage);
-        } else {
-          selectMoreDocs(docIdsFromCurrentPage);
-        }
-      }}
+      onChange={() => togglePageSelection(selectedDocsState, docIdsFromCurrentPage)}
     />
   );
 };

@@ -646,6 +646,7 @@ export const DataGrid = <TRow extends object>({
                       announce={announce}
                       announceCellContentEntered={announceCellContentEntered}
                       contentEntryHintId={contentEntryHintId}
+                      activationHintId={activationHintId}
                       headerMenuHintId={headerMenuHintId}
                     >
                       {header.isPlaceholder ? null : <table.FlexRender header={header} />}

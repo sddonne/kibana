@@ -703,6 +703,25 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
       expect(screen.getByRole('checkbox', { name: "Select document '2'" })).not.toBeChecked();
     });
 
+    it('selects and deselects the rows of the current page with a single Enter or Space on the selection header', async () => {
+      renderGrid({ ...paged, sort: [['bytes', 'desc']] });
+      const header = await screen.findByRole('columnheader', {
+        name: 'Select column Select all visible rows',
+      });
+      const firstRowCheckbox = screen.getByRole('checkbox', { name: "Select document '1'" });
+      act(() => header.focus());
+
+      await userEvent.keyboard('{Enter}');
+      expect(firstRowCheckbox).toBeChecked();
+      expect(header).toHaveFocus();
+      expect(await screen.findByText('All visible rows selected.')).toBeVisible();
+
+      await userEvent.keyboard(' ');
+      expect(firstRowCheckbox).not.toBeChecked();
+      expect(header).toHaveFocus();
+      expect(await screen.findByText('All visible rows deselected.')).toBeVisible();
+    });
+
     it("names the details header as EuiDataGrid's actions column and shows its tooltip", async () => {
       renderGrid();
       const header = await screen.findByRole('columnheader', { name: /^Actions column/ });

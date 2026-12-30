@@ -152,6 +152,44 @@ describe('DataGrid control columns', () => {
     expect(header).toHaveFocus();
   });
 
+  it('activates a control header on Enter or Space, keeps focus on it, announces the result, and still moves into its content on F2', async () => {
+    const user = userEvent.setup();
+    renderGrid({
+      leadingControlColumns: [
+        {
+          ...pinColumn,
+          header: (
+            <button type="button" onClick={() => pinnedRowIds.push('all')}>
+              Pin all
+            </button>
+          ),
+          onHeaderActivate: () => {
+            pinnedRowIds.push('all');
+            return 'Pinned all fields.';
+          },
+        },
+      ],
+    });
+    const header = screen.getByRole('columnheader', { name: 'Pin field Pin all' });
+
+    await user.tab();
+    await user.tab();
+    expect(header).toHaveFocus();
+    expect(header).toHaveAccessibleDescription('Press the Enter key to activate this cell.');
+
+    await user.keyboard('{Enter}');
+    expect(pinnedRowIds).toEqual(['all']);
+    expect(header).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Pinned all fields.'));
+
+    await user.keyboard(' ');
+    expect(pinnedRowIds).toEqual(['all', 'all']);
+    expect(header).toHaveFocus();
+
+    await user.keyboard('{F2}');
+    expect(within(header).getByRole('button', { name: 'Pin all' })).toHaveFocus();
+  });
+
   it('gives control columns no resize handle', () => {
     renderGrid();
 

@@ -281,6 +281,8 @@ before the data columns:
 - `onActivate` makes Enter and Space on a focused cell do what its control does, as they would on a
   button, without moving focus into the cell. F2 still moves into it. `onActivate` returns plain text
   that the grid announces politely.
+- `onHeaderActivate` does the same for the column's header, such as selecting every row from a
+  select-all checkbox in the `header`.
 
 Screen readers need row context to tell which row a control acts on. When a data column identifies
 the rows, such as a name column, set `rowHeader: true` on it. Its cells become row headers, which
@@ -320,8 +322,9 @@ are reordered, focus stays on the same logical row and the viewport does not mov
 - Home and End move to the first and last cell in the current row.
 - Ctrl/Cmd+Home and Ctrl/Cmd+End move to the first and last body cell.
 - On a header with a menu, Enter opens the menu and moves focus to its first enabled action. Up and
-  Down move through the actions, wrapping, and Enter runs one. F2, and Enter on a header without a
-  menu, move into the header's content, as in a cell.
+  Down move through the actions, wrapping, and Enter runs one. On a control header with
+  `onHeaderActivate`, Enter and Space activate the header, as in its cells. F2, and Enter on other
+  headers without a menu, move into the header's content, as in a cell.
 - In a column with details, Enter opens the active cell's details. In a control column with
   `onActivate`, Enter and Space activate the cell, focus stays on it, and the grid announces the
   result. F2, and Enter in other columns, move focus to the cell's first focusable element, taking

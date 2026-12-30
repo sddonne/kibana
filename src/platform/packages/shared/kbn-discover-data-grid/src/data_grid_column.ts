@@ -130,6 +130,12 @@ export interface DataGridControlColumn<TRow extends object> {
    * announces the result, which focus cannot convey.
    */
   readonly onActivate?: (context: DataGridControlCellContext<TRow>) => string;
+  /**
+   * Activates the header, such as by selecting every row. Enter or Space on the focused header calls
+   * it and keeps focus on the header, and F2 still moves into the header's content. Returns plain
+   * text that announces the result, which focus cannot convey.
+   */
+  readonly onHeaderActivate?: () => string;
 }
 
 // A cell's context without its value, which the grid passes on its own.
@@ -153,6 +159,7 @@ interface InternalDataGridColumn<TRow extends object> {
   visibleActions?: number;
   renderDetails?: (context: InternalDataGridCellRenderContext<TRow>, value: unknown) => ReactNode;
   activate?: (context: InternalDataGridCellContext<TRow>) => string;
+  activateHeader?: () => string;
   headerActions?: readonly DataGridHeaderAction[];
 }
 
@@ -224,6 +231,7 @@ export const createDataGridControlColumn = <TRow extends object>({
   width,
   renderCell,
   onActivate,
+  onHeaderActivate,
 }: DataGridControlColumn<TRow>): DataGridColumn<TRow> => {
   if (ariaLabel.trim().length === 0) {
     throw new Error(`Data grid control column "${id}" requires a non-empty accessible name.`);
@@ -246,6 +254,7 @@ export const createDataGridControlColumn = <TRow extends object>({
       getValue: () => undefined,
       renderCell,
       activate: onActivate,
+      activateHeader: onHeaderActivate,
     },
   };
 };
@@ -305,6 +314,11 @@ export const getDataGridCellActivation = <TRow extends object>(
   column: DataGridColumn<TRow>
 ): ((context: InternalDataGridCellContext<TRow>) => string) | undefined =>
   column[internalColumnDefinition].activate;
+
+/** What Enter and Space do on the column's header, if anything, in place of entering it. */
+export const getDataGridHeaderActivation = <TRow extends object>(
+  column: DataGridColumn<TRow>
+): (() => string) | undefined => column[internalColumnDefinition].activateHeader;
 
 export const renderDataGridCell = <TRow extends object>(
   column: DataGridColumn<TRow>,

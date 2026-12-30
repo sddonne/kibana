@@ -22,6 +22,7 @@ import type { DataGridColumn, DataGridHeaderAction } from './data_grid_column';
 import {
   getDataGridCopyMarkers,
   getDataGridHeaderActions,
+  getDataGridHeaderActivation,
   isDataGridControlColumn,
 } from './data_grid_column';
 import type { DataGridHeaderMenuCloseFocus } from './data_grid_header_menu';
@@ -56,12 +57,14 @@ interface DataGridHeaderCellProps<TRow extends object> {
   readonly announce: (message: string) => void;
   readonly announceCellContentEntered: () => void;
   readonly contentEntryHintId: string;
+  readonly activationHintId: string;
   readonly headerMenuHintId: string;
 }
 
 /**
  * A column header in the header row, the first row of keyboard navigation. Enter opens its menu, if
- * it has one, and otherwise, like F2, moves into its content, as Enter does in a cell.
+ * it has one, or activates a control header that has an activation. Otherwise, like F2, it moves into
+ * the header's content, as Enter does in a cell.
  */
 export const DataGridHeaderCell = <TRow extends object>({
   column,
@@ -79,6 +82,7 @@ export const DataGridHeaderCell = <TRow extends object>({
   announce,
   announceCellContentEntered,
   contentEntryHintId,
+  activationHintId,
   headerMenuHintId,
 }: DataGridHeaderCellProps<TRow>): React.ReactElement => {
   const address = useMemo(() => ({ rowId: HEADER_ROW_ID, columnId: column.id }), [column.id]);
@@ -103,6 +107,7 @@ export const DataGridHeaderCell = <TRow extends object>({
     void focusCell(address);
   }, [address, focusCell]);
 
+  const activate = isHidden ? undefined : getDataGridHeaderActivation(column);
   const actions = getDataGridHeaderActions(column);
   const hasMenu = !isHidden && actions.length > 0;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -146,6 +151,13 @@ export const DataGridHeaderCell = <TRow extends object>({
         setIsMenuOpen(true);
         return;
       }
+      // Enter or Space activates a control header, as on its cells. Focus stays on the header, so the
+      // result is announced.
+      if (activate && (event.key === keys.ENTER || event.key === keys.SPACE)) {
+        event.preventDefault();
+        announce(activate());
+        return;
+      }
 
       handleDataGridCellKeyDown(event, {
         address,
@@ -156,7 +168,9 @@ export const DataGridHeaderCell = <TRow extends object>({
       });
     },
     [
+      activate,
       address,
+      announce,
       announceCellContentEntered,
       columnIds,
       focusCell,
@@ -166,10 +180,12 @@ export const DataGridHeaderCell = <TRow extends object>({
     ]
   );
 
-  // Describes what Enter does: open the menu, or move into the content.
+  // Describes what Enter does: open the menu, activate the header, or move into the content.
   let enterHintId: string | undefined;
   if (hasMenu) {
     enterHintId = headerMenuHintId;
+  } else if (activate) {
+    enterHintId = activationHintId;
   } else if (hasContentTabStops) {
     enterHintId = contentEntryHintId;
   }

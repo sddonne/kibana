@@ -48,6 +48,7 @@ import {
 import {
   DocumentSelectionCheckbox,
   SelectAllDocsOnPageCheckbox,
+  togglePageSelection,
 } from '../data_table_document_selection';
 import { DocumentExpandButton } from '../data_table_expand_button';
 import type { UnifiedDataTableProps } from '../data_table';
@@ -236,6 +237,20 @@ export const DiscoverDataGrid = ({
           defaultMessage: 'Select column',
         }),
         header: <SelectAllDocsOnPageCheckbox rows={displayedRows} />,
+        // Enter or Space on the header does what its checkbox does, as on the row cells. Without
+        // documents on the page, there is nothing to select or announce.
+        onHeaderActivate: pageRows.length
+          ? () => {
+              const pageDocIds = pageRows.map(({ id }) => id);
+              return togglePageSelection(selectionRef.current, pageDocIds)
+                ? i18n.translate('unifiedDataTable.grid.visibleRowsSelected', {
+                    defaultMessage: 'All visible rows selected.',
+                  })
+                : i18n.translate('unifiedDataTable.grid.visibleRowsDeselected', {
+                    defaultMessage: 'All visible rows deselected.',
+                  });
+            }
+          : undefined,
         width: 32,
         renderCell: ({ row, displayIndex }) => (
           <DocumentSelectionCheckbox record={row} rowIndex={offset + displayIndex} />
@@ -281,7 +296,7 @@ export const DiscoverDataGrid = ({
       });
     }
     return result;
-  }, [showSelection, showExpand, displayedRows, offset, selectionRef]);
+  }, [showSelection, showExpand, displayedRows, pageRows, offset, selectionRef]);
 
   const headerRowHeight = deserializeHeaderRowHeight(headerRowHeightLines);
   const rowsCount = displayedRows.length;
