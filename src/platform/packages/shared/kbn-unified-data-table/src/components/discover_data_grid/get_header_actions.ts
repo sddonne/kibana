@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { EuiDataGridColumnActions } from '@elastic/eui';
 import type { ToastsStart } from '@kbn/core/public';
 import type { DataView, DataViewField } from '@kbn/data-views-plugin/common';
 import type { DataGridHeaderAction } from '@kbn/discover-data-grid';
@@ -22,6 +23,9 @@ import type { UnifiedDataTableProps } from '../data_table';
 
 interface HeaderActionsOptions {
   readonly fieldName: string;
+  readonly visibleColumns: string[];
+  readonly setVisibleColumns: (columns: string[]) => void;
+  readonly columnActions: EuiDataGridColumnActions;
   readonly columnDisplayName: string;
   readonly field: DataViewField | undefined;
   readonly dataView: DataView;
@@ -37,6 +41,9 @@ interface HeaderActionsOptions {
 /** UDT's commands in a column header's menu. */
 export const getHeaderActions = ({
   fieldName,
+  visibleColumns,
+  setVisibleColumns,
+  columnActions,
   columnDisplayName,
   field,
   dataView,
@@ -49,6 +56,46 @@ export const getHeaderActions = ({
   hasEditDataViewPermission,
 }: HeaderActionsOptions): DataGridHeaderAction[] => {
   const actions: DataGridHeaderAction[] = [];
+  if (columnActions.showHide !== false) {
+    actions.push({
+      id: 'remove-column',
+      label: i18n.translate('unifiedDataTable.removeColumnLabel', {
+        defaultMessage: 'Remove column',
+      }),
+      icon: 'cross',
+      'data-test-subj': 'unifiedDataTableRemoveColumn',
+      onExecute: () => setVisibleColumns(visibleColumns.filter((column) => column !== fieldName)),
+    });
+  }
+  const columnIndex = visibleColumns.indexOf(fieldName);
+  const moveColumn = (offset: -1 | 1) => {
+    const columns = [...visibleColumns];
+    columns[columnIndex] = columns[columnIndex + offset];
+    columns[columnIndex + offset] = fieldName;
+    setVisibleColumns(columns);
+  };
+  if (columnActions.showMoveLeft !== false) {
+    actions.push({
+      id: 'move-left',
+      label: i18n.translate('unifiedDataTable.grid.moveColumnLeftButton', {
+        defaultMessage: 'Move left',
+      }),
+      icon: 'sortLeft',
+      disabled: columnIndex === 0,
+      onExecute: () => moveColumn(-1),
+    });
+  }
+  if (columnActions.showMoveRight !== false) {
+    actions.push({
+      id: 'move-right',
+      label: i18n.translate('unifiedDataTable.grid.moveColumnRightButton', {
+        defaultMessage: 'Move right',
+      }),
+      icon: 'sortRight',
+      disabled: columnIndex === visibleColumns.length - 1,
+      onExecute: () => moveColumn(1),
+    });
+  }
   if (onResize && savedWidth > 0) {
     actions.push({
       id: 'reset-width',

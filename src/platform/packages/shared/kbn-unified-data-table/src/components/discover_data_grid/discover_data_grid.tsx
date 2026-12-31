@@ -13,6 +13,7 @@ import useLatest from 'react-use/lib/useLatest';
 import { css } from '@emotion/react';
 import {
   EuiTablePagination,
+  type EuiDataGridColumnActions,
   type EuiDataGridPaginationProps,
   type EuiDataGridSorting,
   type EuiDataGridStyle,
@@ -164,6 +165,8 @@ interface DiscoverDataGridProps
   sourceRows: DataTableRecord[];
   displayedRows: DataTableRecord[];
   visibleColumns: string[];
+  setVisibleColumns: (columns: string[]) => void;
+  isSummaryOnlyColumn: boolean;
   isInteractive: boolean;
   editField?: (fieldName: string) => void;
   showSelection: boolean;
@@ -176,6 +179,8 @@ export const DiscoverDataGrid = ({
   sourceRows,
   displayedRows,
   visibleColumns,
+  setVisibleColumns,
+  isSummaryOnlyColumn,
   selectedColumns,
   shouldShowFieldHandler,
   maxDocFieldsDisplayed,
@@ -374,6 +379,12 @@ export const DiscoverDataGrid = ({
       const isColumnSortable =
         isSortEnabled &&
         isSortable({ dataSource, columnName: columnId, columnSchema, dataViewField: field });
+      // UDT's column commands, which profiles can turn off.
+      const defaultActions: EuiDataGridColumnActions = {
+        showHide: !isSummaryOnlyColumn && !isTimeFieldColumn,
+        showMoveLeft: !isSummaryOnlyColumn,
+        showMoveRight: !isSummaryOnlyColumn,
+      };
       const configured = configure?.({
         column: {
           id: columnId,
@@ -383,10 +394,12 @@ export const DiscoverDataGrid = ({
           initialWidth: defaultWidth,
           isResizable: isInteractive,
           isSortable: isColumnSortable,
+          actions: defaultActions,
           visibleCellActions,
         },
         headerRowHeight,
       });
+      const columnActions = configured?.actions ?? defaultActions;
       const width = configured?.initialWidth ?? defaultWidth;
       const visibleActions = configured?.visibleCellActions ?? visibleCellActions;
       const isExpandable =
@@ -528,9 +541,12 @@ export const DiscoverDataGrid = ({
         renderCell: (context) => renderValue(context, false),
         // Profiles that turn off a column's actions turn off UDT's header commands.
         headerActions:
-          isInteractive && configured?.actions !== false
+          isInteractive && columnActions !== false
             ? getHeaderActions({
                 fieldName: columnId,
+                visibleColumns,
+                setVisibleColumns,
+                columnActions,
                 columnDisplayName,
                 field,
                 dataView,
@@ -579,6 +595,8 @@ export const DiscoverDataGrid = ({
     toastNotifications,
     onResize,
     editField,
+    setVisibleColumns,
+    isSummaryOnlyColumn,
   ]);
 
   const columnWidths = useMemo((): DataGridColumnWidths => {

@@ -870,7 +870,7 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
         .getAllByRole('button')
         .map(({ textContent }) => textContent);
 
-    it('offers sorting, Reset width, Copy name, Copy column and Edit data view field, and resets a saved width by field name', async () => {
+    it("offers sorting and UDT's commands, and resets a saved width by field name", async () => {
       const onResize = jest.fn();
       renderGrid({
         dataView: dataViewMock,
@@ -886,6 +886,9 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
       expect(getItemLabels(menu)).toEqual([
         'Sort Low-High',
         'Sort High-Low',
+        'Remove column',
+        'Move left',
+        'Move right',
         'Reset width',
         'Copy name',
         'Copy column',
@@ -931,12 +934,65 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
       ).toBeDisabled();
     });
 
-    it("leaves out UDT's commands where a profile turns off a column's actions, on the Summary and in a table that is not interactive", async () => {
+    it('moves and removes a column by field name, keeping focus on its header, then on the nearest one', async () => {
+      const onSetColumns = jest.fn();
+      const { rerender } = renderGrid({ onSetColumns });
+
+      const menu = await openHeaderMenu('name');
+      expect(within(menu).getByRole('button', { name: 'Move left' })).toBeDisabled();
+      await userEvent.click(within(menu).getByRole('button', { name: 'Move right' }));
+      rerender({ onSetColumns, columns: ['bytes', 'name'] });
+      await waitFor(() => expect(screen.getByRole('columnheader', { name: 'name' })).toHaveFocus());
+
+      const movedMenu = await openHeaderMenu('name');
+      expect(within(movedMenu).getByRole('button', { name: 'Move right' })).toBeDisabled();
+      await userEvent.click(within(movedMenu).getByRole('button', { name: 'Remove column' }));
+      rerender({ onSetColumns, columns: ['bytes'] });
+      await waitFor(() =>
+        expect(screen.getByRole('columnheader', { name: 'bytes' })).toHaveFocus()
+      );
+
+      expect(onSetColumns.mock.calls).toEqual([
+        [['bytes', 'name'], true],
+        [['bytes'], true],
+      ]);
+    });
+
+    it('does not offer to remove the time column', async () => {
+      renderGrid({
+        dataView: dataViewMock,
+        dataSource: undefined,
+        showTimeCol: true,
+        columns: ['bytes'],
+      });
+
+      expect(getItemLabels(await openHeaderMenu('@timestamp'))).toEqual([
+        'Sort Old-New',
+        'Sort New-Old',
+        'Move left',
+        'Move right',
+        'Copy name',
+        'Copy column',
+      ]);
+    });
+
+    it("leaves out UDT's commands where a profile turns them off, on the Summary and in a table that is not interactive", async () => {
       const { rerender } = renderGrid({
         customGridColumnsConfiguration: {
+          name: ({ column }) => ({
+            ...column,
+            actions: { ...column.actions, showHide: false, showMoveRight: false },
+          }),
           bytes: ({ column }) => ({ ...column, actions: false }),
         },
       });
+      expect(getItemLabels(await openHeaderMenu('name'))).toEqual([
+        'Sort A-Z',
+        'Sort Z-A',
+        'Move left',
+        'Copy name',
+        'Copy column',
+      ]);
       // A profile that turns off a column's actions keeps its sorting.
       expect(getItemLabels(await openHeaderMenu('bytes'))).toEqual([
         'Sort Low-High',
