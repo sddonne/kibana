@@ -14,6 +14,7 @@ import { css } from '@emotion/react';
 import {
   EuiTablePagination,
   type EuiDataGridPaginationProps,
+  type EuiDataGridSorting,
   type EuiDataGridStyle,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -25,6 +26,8 @@ import {
   type DataGridColumnResize,
   type DataGridColumnWidths,
   type DataGridControlColumn,
+  type DataGridSorting,
+  type DataGridValueType,
 } from '@kbn/discover-data-grid';
 import {
   getDataViewFieldFromDataSource,
@@ -36,6 +39,7 @@ import type { DataTableRecord } from '@kbn/discover-utils/types';
 import type { CellActionFieldValue } from '@kbn/cell-actions';
 import { DEFAULT_CONTROL_COLUMN_WIDTH, defaultTimeColumnWidth } from '../../constants';
 import { UnifiedDataTableContext } from '../../table_context';
+import { isSortable } from '../../hooks/use_sorting';
 import { SOURCE_COLUMN } from '../../utils/columns';
 import { CELL_CLASS } from '../../utils/get_render_cell_value';
 import {
@@ -44,6 +48,7 @@ import {
   OPEN_DETAILS,
   SELECT_ROW,
 } from '../data_table_columns';
+import { getSchemaByKbnType } from '../data_table_schema';
 import {
   ActionsCell,
   ActionsHeaderLabel,
@@ -74,6 +79,19 @@ const getColumnOverride = <T,>(overrides: Record<string, T> | undefined, id: str
   overrides && Object.hasOwn(overrides, id) ? overrides[id] : undefined;
 // A field can have the same name as a control column.
 const getFieldColumnId = (fieldName: string) => `field:${fieldName}`;
+const getValueType = (schema: string | undefined): DataGridValueType => {
+  switch (schema) {
+    case 'numeric':
+    case 'currency':
+      return 'number';
+    case 'datetime':
+      return 'date';
+    case 'boolean':
+      return 'boolean';
+    default:
+      return 'text';
+  }
+};
 const container = css({ display: 'flex', flexDirection: 'column', height: '100%' });
 
 // ES|QL can return multiple results for one document. Reserve every document ID before
@@ -128,6 +146,7 @@ interface DiscoverDataGridProps
       | 'externalCustomRenderers'
       | 'customGridColumnsConfiguration'
       | 'showColumnTokens'
+      | 'isSortEnabled'
       | 'settings'
       | 'services'
       | 'onResize'
@@ -137,7 +156,7 @@ interface DiscoverDataGridProps
       'selectedColumns' | 'shouldShowFieldHandler' | 'jsonModeSettings'
     > {
   headerRowHeightLines: number;
-  sortedColumns?: Array<{ id: string }>;
+  sorting?: EuiDataGridSorting;
   maxDocFieldsDisplayed: number;
   gridStyle: Pick<EuiDataGridStyle, 'cellPadding' | 'fontSize'>;
   rowLineHeight?: string;
@@ -172,7 +191,8 @@ export const DiscoverDataGrid = ({
   customGridColumnsConfiguration,
   headerRowHeightLines,
   showColumnTokens,
-  sortedColumns,
+  isSortEnabled = true,
+  sorting,
   gridStyle: { cellPadding = 's', fontSize = 's' },
   rowLineHeight,
   isCompressed,
@@ -282,7 +302,7 @@ export const DiscoverDataGrid = ({
       });
     }
     if (showExpand || rowAdditionalLeadingControls?.length) {
-      // The profile's row controls follow the expand button, as in EuiDataGrid's actions column.
+      // The profile's row controls follow the expand button, in the same column.
       const { columns: rowControls, totalWidth } = getAdditionalRowControlColumns(
         rowAdditionalLeadingControls,
         visibleRowLeadingControls
@@ -290,7 +310,6 @@ export const DiscoverDataGrid = ({
       const width = (showExpand ? DEFAULT_CONTROL_COLUMN_WIDTH : 0) + totalWidth;
       result.push({
         id: OPEN_DETAILS,
-        // Named and labelled as EuiDataGrid's actions column, which holds the same controls.
         ariaLabel: i18n.translate('unifiedDataTable.actionsColumnHeader', {
           defaultMessage: 'Actions column',
         }),
@@ -319,6 +338,7 @@ export const DiscoverDataGrid = ({
   ]);
 
   const headerRowHeight = deserializeHeaderRowHeight(headerRowHeightLines);
+  const sortedColumns = sorting?.columns;
   const rowsCount = displayedRows.length;
   const columns = useMemo(() => {
     const cellProps = { dataView, dataSource, fieldFormats };
@@ -350,13 +370,19 @@ export const DiscoverDataGrid = ({
       // this default rather than to a width the user chose.
       const defaultWidth =
         isTimeFieldColumn && visibleColumns.length > 1 ? defaultTimeColumnWidth : undefined;
+      const columnSchema = getSchemaByKbnType(field?.type);
+      const isColumnSortable =
+        isSortEnabled &&
+        isSortable({ dataSource, columnName: columnId, columnSchema, dataViewField: field });
       const configured = configure?.({
         column: {
           id: columnId,
+          schema: columnSchema,
           display,
           displayAsText,
           initialWidth: defaultWidth,
           isResizable: isInteractive,
+          isSortable: isColumnSortable,
           visibleCellActions,
         },
         headerRowHeight,
@@ -473,6 +499,8 @@ export const DiscoverDataGrid = ({
           grow: width ? 0 : 1,
           resizable: isInteractive && configured?.isResizable !== false,
         },
+        sortable: configured?.isSortable ?? isColumnSortable,
+        valueType: getValueType(configured?.schema ?? columnSchema),
         getValue: (row) => row.flattened[columnId],
         getTextValue: ({ displayIndex }) =>
           valueToStringConverter(offset + displayIndex, columnId).formattedString,
@@ -531,6 +559,7 @@ export const DiscoverDataGrid = ({
     headerRowHeight,
     showColumnTokens,
     sortedColumns,
+    isSortEnabled,
     isCompressed,
     fields,
     allowActions,
@@ -563,18 +592,42 @@ export const DiscoverDataGrid = ({
     return widths;
   }, [settings, visibleColumns]);
 
+  const fieldNamesByColumnId = useMemo(
+    () => new Map(visibleColumns.map((name) => [getFieldColumnId(name), name])),
+    [visibleColumns]
+  );
+
   const onColumnResize = useMemo(() => {
     if (!onResize) {
       return undefined;
     }
-    const fieldNames = new Map(visibleColumns.map((name) => [getFieldColumnId(name), name]));
     return ({ columnId, width }: DataGridColumnResize) => {
-      const fieldName = fieldNames.get(columnId);
+      const fieldName = fieldNamesByColumnId.get(columnId);
       if (fieldName !== undefined) {
         onResize({ columnId: fieldName, width });
       }
     };
-  }, [onResize, visibleColumns]);
+  }, [fieldNamesByColumnId, onResize]);
+
+  // UDT sorts only by visible fields, so every sorted column maps back to its field.
+  const gridSorting = useMemo((): DataGridSorting | undefined => {
+    if (!isInteractive || !sorting) {
+      return undefined;
+    }
+    return {
+      columns: sorting.columns.map(({ id, direction }) => ({
+        columnId: getFieldColumnId(id),
+        direction,
+      })),
+      onSort: (sortColumns) =>
+        sorting.onSort(
+          sortColumns.flatMap(({ columnId, direction }) => {
+            const id = fieldNamesByColumnId.get(columnId);
+            return id === undefined ? [] : [{ id, direction }];
+          })
+        ),
+    };
+  }, [fieldNamesByColumnId, isInteractive, sorting]);
 
   return (
     <div css={container}>
@@ -597,6 +650,7 @@ export const DiscoverDataGrid = ({
         getRowId={getRowId}
         columnWidths={columnWidths}
         onColumnResize={onColumnResize}
+        sorting={gridSorting}
       />
       {pagination && (
         <EuiTablePagination

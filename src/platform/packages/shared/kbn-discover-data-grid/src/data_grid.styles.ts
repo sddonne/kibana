@@ -169,6 +169,8 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       textOverflow: 'ellipsis',
       whiteSpace: 'nowrap',
     }),
+    numberHeaderContent: css({ textAlign: 'end' }),
+    headerSortArrow: css({ flex: 'none', marginInlineStart: euiTheme.size.xs }),
     controlHeaderCell: css({ justifyContent: 'center', paddingInline: 0 }),
     controlHeaderContent: css({ display: 'flex', flex: 'none' }),
     // A pointer-only hit area at the inline end of a header cell, with a line that shows while it is
@@ -257,6 +259,7 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       },
     }),
     cell,
+    numberCell: css(cell, { textAlign: 'end' }),
     // A control column is as wide as its controls need, so its cells center them without padding.
     // A control is centered in the height of one padded line at the top of the cell, so it lines up
     // with the row's first line and does not make a one-line row taller.

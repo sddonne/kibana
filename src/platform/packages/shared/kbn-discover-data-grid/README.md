@@ -14,7 +14,7 @@ The package currently provides:
 - declarative column sizing and pointer column resizing;
 - density and appearance options;
 - semantic cell actions and cell details, declared per column;
-- column header menus, declared per column;
+- column header menus, declared per column, and sorting from the headers;
 - grid markup styled with EUI design tokens;
 - stable logical cell focus, a single composite tab stop, and baseline grid keyboard navigation;
 - semantic focus and scroll commands addressed by row and column ID.
@@ -93,6 +93,9 @@ Each column must provide a `getTextValue` callback. It returns the canonical pla
 copied from a focused cell when there is no text selection. It should match the visible data
 semantically and is deliberately separate from `renderCell`, so visual React content never has to be
 inspected or converted back into text.
+
+A column's `valueType` is the type of values it holds: `'text'` (the default), `'number'`, `'date'`
+or `'boolean'`. A number column aligns its cells and header content to the end.
 
 Cells take their accessible name from their rendered content, so links, images, and other semantics
 in `renderCell` output stay exposed to assistive technology. Content without visible text, such as an
@@ -248,6 +251,12 @@ columnHelper.accessor({
 - Running an action closes the menu, returns focus to the header, and announces the action's
   `announcement` politely, for a result that focus cannot convey.
 
+### Sorting
+
+The consumer sorts the rows. The grid shows the sort and offers it in the headers when it has
+`sorting`, the current sort with an `onSort` callback. A column sets `sortable: false` when users
+cannot sort by it. Its `valueType` names its directions: A-Z, Low-High, Old-New or False-True.
+
 ## Control columns and row headers
 
 Row-level controls, such as a button that pins a row, go in `leadingControlColumns`, which come
@@ -349,7 +358,7 @@ are reordered, focus stays on the same logical row and the viewport does not mov
 - The browser's copy command copies the column-provided text value unless the user has an explicit
   text selection. A control cell has no value, so copying from it leaves the clipboard alone and
   announces that. Multi-cell text selections are copied as tab-separated columns and
-  newline-separated rows, without control columns, matching EUIDataGrid. A header has no value, so
+  newline-separated rows, without control columns. A header has no value, so
   copying from it is left to the browser.
 
 The grid stays a single Tab stop even when read-only cell content contains incidental focusables,
@@ -397,6 +406,6 @@ dialog first.
 
 ## Intentional initial limits
 
-This foundation slice does not yet expose sorting, pagination, keyboard column resizing, a density
+This foundation slice does not yet expose client-side sorting, pagination, keyboard column resizing, a density
 selector, editing, arbitrary pinning, trailing control columns, horizontal virtualization, external
 scroll ownership, or low-level body, row, cell, table, and virtualizer escape hatches.

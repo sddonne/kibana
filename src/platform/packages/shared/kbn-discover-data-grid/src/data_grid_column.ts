@@ -81,6 +81,9 @@ export interface DataGridHeaderAction {
   readonly onExecute: () => void;
 }
 
+/** The type of values a column holds. */
+export type DataGridValueType = 'text' | 'number' | 'date' | 'boolean';
+
 export interface DataGridColumnOptions<TRow extends object, TValue> {
   id: string;
   header: ReactNode;
@@ -104,7 +107,17 @@ export interface DataGridColumnOptions<TRow extends object, TValue> {
   visibleActions?: number;
   /** The content of a cell's details. A column without it has no Expand action. */
   renderDetails?: (context: DataGridCellRenderContext<TRow, TValue>) => ReactNode;
-  /** Commands in the column header's menu, in display order. A header without any has no menu. */
+  /** Whether a user can sort by the column when the grid has `sorting`. Defaults to true. */
+  sortable?: boolean;
+  /**
+   * The type of values the column holds, which names its sort directions and aligns numbers to the
+   * end. Defaults to 'text'.
+   */
+  valueType?: DataGridValueType;
+  /**
+   * Commands in the column header's menu, in display order, after the grid's sort commands. A
+   * header without any has no menu.
+   */
   headerActions?: readonly DataGridHeaderAction[];
 }
 
@@ -160,6 +173,9 @@ interface InternalDataGridColumn<TRow extends object> {
   renderDetails?: (context: InternalDataGridCellRenderContext<TRow>, value: unknown) => ReactNode;
   activate?: (context: InternalDataGridCellContext<TRow>) => string;
   activateHeader?: () => string;
+  /** The type of a data column's values. A control column has none. */
+  valueType?: DataGridValueType;
+  sortable: boolean;
   headerActions?: readonly DataGridHeaderAction[];
 }
 
@@ -188,6 +204,8 @@ const createDataGridColumn = <TRow extends object, TValue>({
   getActions,
   visibleActions,
   renderDetails,
+  sortable = true,
+  valueType = 'text',
   headerActions,
 }: DataGridColumnOptions<TRow, TValue>): DataGridColumn<TRow> => {
   const withValue = <TContext extends InternalDataGridCellContext<TRow>>(
@@ -214,6 +232,8 @@ const createDataGridColumn = <TRow extends object, TValue>({
       visibleActions,
       renderDetails:
         renderDetails && ((context, value) => renderDetails(withValue(context, value))),
+      valueType,
+      sortable,
       headerActions,
     },
   };
@@ -255,6 +275,7 @@ export const createDataGridControlColumn = <TRow extends object>({
       renderCell,
       activate: onActivate,
       activateHeader: onHeaderActivate,
+      sortable: false,
     },
   };
 };
@@ -355,6 +376,23 @@ export const mayShowDataGridCellActions = <TRow extends object>(
   column: DataGridColumn<TRow>
 ): boolean =>
   column[internalColumnDefinition].getActions !== undefined || hasDataGridCellDetails(column);
+
+/** Plain text that names the column: its `ariaLabel`, else its text header, else its ID. */
+export const getDataGridColumnName = <TRow extends object>({
+  ariaLabel,
+  header,
+  id,
+}: DataGridColumn<TRow>): string => ariaLabel ?? (typeof header === 'string' ? header : id);
+
+/** The type of the column's values, if it is a data column. */
+export const getDataGridColumnValueType = <TRow extends object>(
+  column: DataGridColumn<TRow>
+): DataGridValueType | undefined => column[internalColumnDefinition].valueType;
+
+/** Whether users can sort by the column when the grid has `sorting`. */
+export const isDataGridColumnSortable = <TRow extends object>(
+  column: DataGridColumn<TRow>
+): boolean => column[internalColumnDefinition].sortable;
 
 export const getDataGridHeaderActions = <TRow extends object>(
   column: DataGridColumn<TRow>

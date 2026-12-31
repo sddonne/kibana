@@ -1723,7 +1723,8 @@ const InternalUnifiedDataTable = React.forwardRef<
                 customGridColumnsConfiguration={customGridColumnsConfiguration}
                 headerRowHeightLines={headerRowHeightLines}
                 showColumnTokens={showColumnTokens}
-                sortedColumns={sortedColumns}
+                isSortEnabled={isSortEnabled}
+                sorting={sorting}
                 gridStyle={gridStyle}
                 rowLineHeight={rowHeightsOptions.lineHeight}
                 isCompressed={dataGridDensity === DataGridDensity.COMPACT}

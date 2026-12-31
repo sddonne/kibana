@@ -9,7 +9,7 @@
 
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { FocusEvent, KeyboardEvent, ReactNode } from 'react';
-import { EuiScreenReaderOnly, keys, useEuiMemoizedStyles } from '@elastic/eui';
+import { EuiIcon, EuiScreenReaderOnly, keys, useEuiMemoizedStyles } from '@elastic/eui';
 import { tabbable } from 'tabbable';
 
 import { getDataGridStyles } from './data_grid.styles';
@@ -20,14 +20,19 @@ import {
 } from './data_grid_cell_keyboard';
 import type { DataGridColumn, DataGridHeaderAction } from './data_grid_column';
 import {
+  getDataGridColumnName,
+  getDataGridColumnValueType,
   getDataGridCopyMarkers,
   getDataGridHeaderActions,
   getDataGridHeaderActivation,
+  isDataGridColumnSortable,
   isDataGridControlColumn,
 } from './data_grid_column';
 import type { DataGridHeaderMenuCloseFocus } from './data_grid_header_menu';
 import { DataGridHeaderMenu } from './data_grid_header_menu';
 import { HEADER_ROW_ID } from './data_grid_navigation';
+import type { DataGridSorting } from './data_grid_sorting';
+import { getDataGridSortActions } from './data_grid_sorting';
 
 interface DataGridHeaderCellProps<TRow extends object> {
   readonly column: DataGridColumn<TRow>;
@@ -37,6 +42,10 @@ interface DataGridHeaderCellProps<TRow extends object> {
   /** A hidden header is only for assistive technology, so it is not a keyboard stop and has no menu. */
   readonly isHidden: boolean;
   readonly isActive: boolean;
+  /** Without it, the header shows no sort and offers no sorting. */
+  readonly sorting: DataGridSorting | undefined;
+  /** Describes a sort by several columns, while the rows are sorted by several. */
+  readonly sortDescriptionId: string | undefined;
   readonly children: ReactNode;
   /** Drawn at the header's inline end, for pointers only. */
   readonly resizeHandle?: ReactNode;
@@ -66,6 +75,8 @@ export const DataGridHeaderCell = <TRow extends object>({
   columnIds,
   isHidden,
   isActive,
+  sorting,
+  sortDescriptionId,
   children,
   resizeHandle,
   focusCell,
@@ -101,7 +112,18 @@ export const DataGridHeaderCell = <TRow extends object>({
   }, [address, focusCell]);
 
   const activate = isHidden ? undefined : getDataGridHeaderActivation(column);
-  const actions = getDataGridHeaderActions(column);
+  const valueType = getDataGridColumnValueType(column);
+  const sortDirection =
+    valueType && sorting?.columns.find(({ columnId }) => columnId === column.id)?.direction;
+  const actions = [
+    ...(valueType && sorting
+      ? getDataGridSortActions(sorting, column.id, {
+          valueType,
+          sortable: isDataGridColumnSortable(column),
+        })
+      : []),
+    ...getDataGridHeaderActions(column),
+  ];
   const hasMenu = !isHidden && actions.length > 0;
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const toggleMenu = useCallback(() => setIsMenuOpen((isOpen) => !isOpen), []);
@@ -182,6 +204,12 @@ export const DataGridHeaderCell = <TRow extends object>({
   } else if (hasContentTabStops) {
     enterHintId = contentEntryHintId;
   }
+
+  let ariaSort: 'ascending' | 'descending' | undefined;
+  if (sortDirection && sorting?.columns.length === 1) {
+    ariaSort = sortDirection === 'asc' ? 'ascending' : 'descending';
+  }
+  const describedBy = [sortDirection && sortDescriptionId, enterHintId].filter(Boolean).join(' ');
   const isControl = isDataGridControlColumn(column);
   const { start: copyStart, end: copyEnd } = getDataGridCopyMarkers(
     column,
@@ -196,7 +224,8 @@ export const DataGridHeaderCell = <TRow extends object>({
       tabIndex={isHidden ? undefined : isActive ? 0 : -1}
       aria-colindex={columnIndex + 1}
       aria-label={isControl ? undefined : column.ariaLabel}
-      aria-describedby={enterHintId}
+      aria-sort={ariaSort}
+      aria-describedby={describedBy || undefined}
       css={[
         styles.headerCell,
         isControl && styles.controlHeaderCell,
@@ -211,10 +240,27 @@ export const DataGridHeaderCell = <TRow extends object>({
           <span>{column.ariaLabel}</span>
         </EuiScreenReaderOnly>
       )}
-      <div css={isControl ? styles.controlHeaderContent : styles.headerContent}>{children}</div>
+      <div
+        css={
+          isControl
+            ? styles.controlHeaderContent
+            : [styles.headerContent, valueType === 'number' && styles.numberHeaderContent]
+        }
+      >
+        {children}
+      </div>
+      {sortDirection && (
+        <EuiIcon
+          type={sortDirection === 'asc' ? 'sortUp' : 'sortDown'}
+          color="text"
+          aria-hidden={true}
+          css={styles.headerSortArrow}
+          data-test-subj="discoverDataGridHeaderSortArrow"
+        />
+      )}
       {hasMenu && (
         <DataGridHeaderMenu
-          columnName={getColumnName(column)}
+          columnName={getDataGridColumnName(column)}
           actions={actions}
           isOpen={isMenuOpen}
           panelRef={menuPanelRef}
@@ -228,10 +274,3 @@ export const DataGridHeaderCell = <TRow extends object>({
     </div>
   );
 };
-
-// As in EuiDataGrid, a column without a text name is named by its ID.
-const getColumnName = <TRow extends object>({
-  ariaLabel,
-  header,
-  id,
-}: DataGridColumn<TRow>): string => ariaLabel ?? (typeof header === 'string' ? header : id);

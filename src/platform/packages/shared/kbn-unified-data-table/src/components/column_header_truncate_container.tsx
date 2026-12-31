@@ -27,10 +27,6 @@ const ColumnHeaderTruncateContainer = ({
     white-space: normal;
     word-break: ${wordBreak};
     line-height: ${euiTheme.size.base};
-    text-align: left;
-    .euiDataGridHeaderCell--numeric & {
-      float: right;
-    }
   `;
 
   return headerRowHeight ? (

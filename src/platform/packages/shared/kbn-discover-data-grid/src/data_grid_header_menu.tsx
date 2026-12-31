@@ -162,7 +162,7 @@ export const DataGridHeaderMenu = ({
 
 // The button takes no room while it is hidden, so the header's content can use the whole header.
 const getDataGridHeaderMenuStyles = ({ euiTheme }: UseEuiTheme) => {
-  const shownButton = { marginInlineStart: 0, opacity: 1, transform: 'none' };
+  const shownButton = { marginInlineStart: euiTheme.size.xxs, opacity: 1, transform: 'none' };
 
   return {
     popover: css({ flex: 'none', lineHeight: 0, marginBlock: `calc(-1 * ${euiTheme.size.xs})` }),

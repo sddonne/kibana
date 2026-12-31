@@ -717,7 +717,7 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
   });
 
   describe('profile row controls', () => {
-    it("renders the Logs controls after the expand button, in a column named as EuiDataGrid's actions column and widened for them, and passes them the row", async () => {
+    it('renders the Logs controls after the expand button, in the Actions column widened for them, and passes them the row', async () => {
       const record: DataTableRecord = {
         ...rows[0],
         raw: { _ignored: ['message'] },
@@ -870,7 +870,7 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
         .getAllByRole('button')
         .map(({ textContent }) => textContent);
 
-    it('offers Reset width, Copy name, Copy column and Edit data view field, and resets a saved width by field name', async () => {
+    it('offers sorting, Reset width, Copy name, Copy column and Edit data view field, and resets a saved width by field name', async () => {
       const onResize = jest.fn();
       renderGrid({
         dataView: dataViewMock,
@@ -881,9 +881,11 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
         settings: { columns: { bytes: { width: 120 } } },
       });
 
-      // As in EuiDataGrid, the menu and Copy name use the display name, and Reset width the field name.
+      // The menu and Copy name use the display name, and Reset width the field name.
       const menu = await openHeaderMenu('bytesDisplayName');
       expect(getItemLabels(menu)).toEqual([
+        'Sort Low-High',
+        'Sort High-Low',
         'Reset width',
         'Copy name',
         'Copy column',
@@ -904,15 +906,42 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
       expect(copyToClipboard).toHaveBeenCalledWith('bytesDisplayName');
     });
 
-    it('leaves out the commands that EuiDataGrid leaves out', async () => {
+    it('sorts by field name from a header, adding the column to the current sort, shows the sort, and disables sorting where UDT does', async () => {
+      const onSort = jest.fn();
+      const { rerender } = renderGrid({ sort: [['bytes', 'desc']], onSort });
+      expect(await screen.findByRole('columnheader', { name: 'bytes' })).toHaveAttribute(
+        'aria-sort',
+        'descending'
+      );
+
+      const menu = await openHeaderMenu('name');
+      await userEvent.click(within(menu).getByRole('button', { name: 'Sort A-Z' }));
+      expect(onSort.mock.calls).toEqual([
+        [
+          [
+            ['bytes', 'desc'],
+            ['name', 'asc'],
+          ],
+        ],
+      ]);
+
+      rerender({ isSortEnabled: false });
+      expect(
+        within(await openHeaderMenu('name')).getByRole('button', { name: 'Sort A-Z' })
+      ).toBeDisabled();
+    });
+
+    it("leaves out UDT's commands where a profile turns off a column's actions, on the Summary and in a table that is not interactive", async () => {
       const { rerender } = renderGrid({
         customGridColumnsConfiguration: {
           bytes: ({ column }) => ({ ...column, actions: false }),
         },
       });
-      // The menu button shows only while its header is hovered or has focus.
-      expect(await screen.findByRole('button', { name: /^name\./ })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /^bytes\./ })).toBeNull();
+      // A profile that turns off a column's actions keeps its sorting.
+      expect(getItemLabels(await openHeaderMenu('bytes'))).toEqual([
+        'Sort Low-High',
+        'Sort High-Low',
+      ]);
 
       rerender({ columns: [] });
       // The Summary has no name to copy, and nothing to reset or edit here.

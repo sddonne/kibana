@@ -34,7 +34,7 @@ interface HeaderActionsOptions {
   readonly hasEditDataViewPermission: () => boolean;
 }
 
-/** UDT's commands in a column header's menu, as EuiDataGrid's additional column actions. */
+/** UDT's commands in a column header's menu. */
 export const getHeaderActions = ({
   fieldName,
   columnDisplayName,

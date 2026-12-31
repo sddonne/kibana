@@ -10,6 +10,7 @@
 import React, {
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -41,7 +42,9 @@ import type { DataGridColumnResize, DataGridColumnWidths } from './data_grid_col
 import {
   createDataGridControlColumn,
   getDataGridCellTextValue,
+  getDataGridColumnName,
   getDataGridColumnValue,
+  getDataGridColumnValueType,
   isDataGridControlColumn,
 } from './data_grid_column';
 import { DataGridHeaderCell } from './data_grid_header_cell';
@@ -51,6 +54,8 @@ import {
   getDataGridNavigationIntent,
   isDataGridHeaderAddress,
 } from './data_grid_navigation';
+import type { DataGridSorting } from './data_grid_sorting';
+import { getDataGridSortDescription } from './data_grid_sorting';
 import type { RowVirtualizer } from './data_grid_visible_rows';
 import { endsAboveVisibleRows, getFirstRowInView } from './data_grid_visible_rows';
 import {
@@ -123,6 +128,7 @@ export interface DataGridProps<TRow extends object> {
   getRowId: (row: TRow) => string;
   columnWidths?: DataGridColumnWidths;
   onColumnResize?: (resize: DataGridColumnResize) => void;
+  sorting?: DataGridSorting;
   viewport?: DataGridViewport;
   initialScrollAnchor?: DataGridScrollAnchor;
   onScrollAnchorChange?: (anchor: DataGridScrollAnchor) => void;
@@ -190,6 +196,7 @@ export const DataGrid = <TRow extends object>({
   getRowId,
   columnWidths,
   onColumnResize,
+  sorting,
   viewport = FILL_VIEWPORT,
   initialScrollAnchor,
   onScrollAnchorChange,
@@ -209,6 +216,7 @@ export const DataGrid = <TRow extends object>({
 
   const themeContext = useEuiTheme();
   const styles = useEuiMemoizedStyles(getDataGridStyles);
+  const sortDescriptionId = useId();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const startTabGuardRef = useRef<HTMLSpanElement>(null);
   const endTabGuardRef = useRef<HTMLSpanElement>(null);
@@ -450,6 +458,14 @@ export const DataGrid = <TRow extends object>({
     focus.activeCell && isDataGridHeaderAddress(focus.activeCell)
       ? focus.activeCell.columnId
       : undefined;
+  // A column the grid does not render, but the rows are sorted by, is named by its ID.
+  const sortDescription =
+    sorting && sorting.columns.length > 1
+      ? getDataGridSortDescription(sorting.columns, (columnId) => {
+          const column = allColumns.find(({ id }) => id === columnId);
+          return column ? getDataGridColumnName(column) : columnId;
+        })
+      : undefined;
 
   const onGridFocus = useCallback(
     (event: React.FocusEvent<HTMLDivElement>) => {
@@ -572,6 +588,13 @@ export const DataGrid = <TRow extends object>({
     table,
   ]);
 
+  const getCellStyles = (column: DataGridColumn<TRow>) => {
+    if (isDataGridControlColumn(column)) {
+      return styles.controlCell;
+    }
+    return getDataGridColumnValueType(column) === 'number' ? styles.numberCell : styles.cell;
+  };
+
   return (
     <>
       <OverrideCopiedTabularContent>
@@ -622,6 +645,8 @@ export const DataGrid = <TRow extends object>({
                       columnIds={columnIds}
                       isHidden={isHeaderHidden}
                       isActive={column.id === activeHeaderColumnId}
+                      sorting={sorting}
+                      sortDescriptionId={sortDescription ? sortDescriptionId : undefined}
                       resizeHandle={
                         !isHeaderHidden &&
                         isColumnResizable(columnIndex) && (
@@ -688,9 +713,7 @@ export const DataGrid = <TRow extends object>({
                         columnIds={columnIds}
                         isActive={column.id === activeColumnId}
                         isDetailsOpen={column.id === detailsColumnId}
-                        cellStyles={
-                          isDataGridControlColumn(column) ? styles.controlCell : styles.cell
-                        }
+                        cellStyles={getCellStyles(column)}
                         focusCell={focus.focusCell}
                         registerCell={focus.registerCell}
                         activateFocusedCell={focus.activateFocusedCell}
@@ -717,6 +740,11 @@ export const DataGrid = <TRow extends object>({
       {detailsEntryHint}
       {activationHint}
       {headerMenuHint}
+      {sortDescription && (
+        <span id={sortDescriptionId} hidden>
+          {sortDescription}
+        </span>
+      )}
     </>
   );
 };

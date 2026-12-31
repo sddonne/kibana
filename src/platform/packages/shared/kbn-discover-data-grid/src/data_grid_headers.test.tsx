@@ -7,15 +7,17 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { UserEvent } from '@testing-library/user-event';
 
 import type { DataGridAppearance } from './data_grid';
 import { DataGrid } from './data_grid';
 import type { DataGridHeaderAction } from './data_grid_column';
 import { createDataGridColumnHelper } from './data_grid_column';
 import { mockDataGridLayout } from './data_grid_layout_mock';
+import type { DataGridSortColumn, DataGridSorting } from './data_grid_sorting';
 
 // EUI's Jest build renders the focus trap that EuiPopover imports as a plain element, so test against
 // its browser implementation, which moves focus into the menu.
@@ -67,7 +69,7 @@ const fieldColumn = columnHelper.accessor({
   getTextValue: ({ value }) => value,
   renderCell: ({ value }) => value,
 });
-const createValueColumn = (header: React.ReactNode = 'Value') =>
+const createValueColumn = (header: React.ReactNode = 'Value', sortable?: boolean) =>
   columnHelper.accessor({
     id: 'value',
     header,
@@ -75,29 +77,61 @@ const createValueColumn = (header: React.ReactNode = 'Value') =>
     getValue: (row) => row.value,
     getTextValue: ({ value }) => value,
     renderCell: ({ value }) => value,
+    sortable,
+    valueType: 'number',
     headerActions,
   });
 
 interface TestGridProps {
   readonly valueHeader?: React.ReactNode;
+  readonly isValueSortable?: boolean;
+  readonly sorting?: DataGridSorting;
   readonly appearance?: DataGridAppearance;
   readonly onHostKeyDown?: (key: string) => void;
 }
 
 // The host stands in for a container such as a flyout, which handles keys that bubble out of the
 // grid through the React tree.
-const TestGrid = ({ valueHeader, appearance, onHostKeyDown = () => undefined }: TestGridProps) => (
+const TestGrid = ({
+  valueHeader,
+  isValueSortable,
+  sorting,
+  appearance,
+  onHostKeyDown = () => undefined,
+}: TestGridProps) => (
   <div role="presentation" onKeyDown={({ key }) => onHostKeyDown(key)}>
     <button type="button">Outside the grid</button>
     <DataGrid
       ariaLabel="Fields"
-      columns={[fieldColumn, createValueColumn(valueHeader)]}
+      columns={[fieldColumn, createValueColumn(valueHeader, isValueSortable)]}
       rows={rows}
       getRowId={({ id }) => id}
+      sorting={sorting}
       appearance={appearance}
     />
   </div>
 );
+
+interface SortedTestGridProps {
+  readonly initialSort: readonly DataGridSortColumn[];
+  readonly onSort: (columns: readonly DataGridSortColumn[]) => void;
+}
+
+// Applies each sort, as a consumer does.
+const SortedTestGrid = ({ initialSort, onSort }: SortedTestGridProps) => {
+  const [columns, setColumns] = useState(initialSort);
+  return (
+    <TestGrid
+      sorting={{
+        columns,
+        onSort: (nextColumns) => {
+          onSort(nextColumns);
+          setColumns(nextColumns);
+        },
+      }}
+    />
+  );
+};
 
 const renderGrid = (props: TestGridProps = {}) => {
   const user = userEvent.setup();
@@ -107,8 +141,9 @@ const renderGrid = (props: TestGridProps = {}) => {
 
 const getHeader = (name: string) => screen.getByRole('columnheader', { name });
 const getMenu = () => screen.getByRole('dialog', { name: 'Value column actions' });
-const getMenuButton = () =>
-  screen.getByRole('button', { name: 'Value. Click to view column header actions.' });
+const getMenuButton = (name = 'Value') =>
+  screen.getByRole('button', { name: `${name}. Click to view column header actions.` });
+const MENU_HINT = "Press the Enter key to view this column's actions.";
 
 describe('DataGrid headers', () => {
   let restoreLayout: () => void;
@@ -146,9 +181,7 @@ describe('DataGrid headers', () => {
     const { user } = renderGrid();
     const header = getHeader('Value');
     await user.click(header);
-    expect(header).toHaveAccessibleDescription(
-      "Press the Enter key to view this column's actions."
-    );
+    expect(header).toHaveAccessibleDescription(MENU_HINT);
 
     await user.keyboard('{Enter}');
 
@@ -232,5 +265,99 @@ describe('DataGrid headers', () => {
     rerender(<TestGrid appearance={{ header: 'hidden' }} />);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByTestId('discoverDataGridHeaderMenuButton')).toBeNull();
+  });
+
+  it('aligns the header and cells of a number column to the end, and not those of a text column', () => {
+    renderGrid();
+
+    expect(within(getHeader('Value')).getByText('Value')).toHaveStyle({ textAlign: 'end' });
+    expect(screen.getByRole('gridcell', { name: 'value_0' })).toHaveStyle({ textAlign: 'end' });
+    expect(within(getHeader('Field')).getByText('Field')).not.toHaveStyle({ textAlign: 'end' });
+    expect(screen.getByRole('gridcell', { name: 'field_0' })).not.toHaveStyle({ textAlign: 'end' });
+  });
+
+  describe('sorting', () => {
+    const sortBy = async (user: UserEvent, columnName: string, itemName: string) => {
+      await user.click(getMenuButton(columnName));
+      const menu = screen.getByRole('dialog', { name: `${columnName} column actions` });
+      await user.click(within(menu).getByRole('button', { name: itemName }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    };
+
+    it('sorts from the header menus, keeping the sort on a column it does not render', async () => {
+      const user = userEvent.setup();
+      const onSort = jest.fn();
+      const timestampSort: DataGridSortColumn = { columnId: 'timestamp', direction: 'desc' };
+      render(<SortedTestGrid initialSort={[timestampSort]} onSort={onSort} />);
+
+      await sortBy(user, 'Field', 'Sort A-Z');
+      await sortBy(user, 'Field', 'Sort Z-A');
+      await sortBy(user, 'Value', 'Sort Low-High');
+      await sortBy(user, 'Field', 'Unsort Z-A');
+
+      expect(onSort.mock.calls).toEqual([
+        [[timestampSort, { columnId: 'field', direction: 'asc' }]],
+        [[timestampSort, { columnId: 'field', direction: 'desc' }]],
+        [
+          [
+            timestampSort,
+            { columnId: 'field', direction: 'desc' },
+            { columnId: 'value', direction: 'asc' },
+          ],
+        ],
+        [[timestampSort, { columnId: 'value', direction: 'asc' }]],
+      ]);
+    });
+
+    it('shows the sort with an arrow, aria-sort for a single sorted column and a description for several, which names a column it does not render by its ID', () => {
+      const onSort = () => undefined;
+      const { rerender } = render(
+        <TestGrid sorting={{ columns: [{ columnId: 'value', direction: 'desc' }], onSort }} />
+      );
+      expect(getHeader('Value')).toHaveAttribute('aria-sort', 'descending');
+      expect(
+        within(getHeader('Value')).getByTestId('discoverDataGridHeaderSortArrow')
+      ).toBeVisible();
+      expect(
+        within(getHeader('Field')).queryByTestId('discoverDataGridHeaderSortArrow')
+      ).toBeNull();
+
+      rerender(
+        <TestGrid
+          sorting={{
+            columns: [
+              { columnId: 'timestamp', direction: 'desc' },
+              { columnId: 'field', direction: 'asc' },
+            ],
+            onSort,
+          }}
+        />
+      );
+      expect(getHeader('Field')).not.toHaveAttribute('aria-sort');
+      expect(getHeader('Field')).toHaveAccessibleDescription(
+        `Sorted by timestamp, descending, then sorted by Field, ascending. ${MENU_HINT}`
+      );
+      expect(getHeader('Value')).toHaveAccessibleDescription(MENU_HINT);
+    });
+
+    it("starts a data column's menu with its sort items, disabled when the column cannot be sorted", async () => {
+      const user = userEvent.setup();
+      render(
+        <TestGrid isValueSortable={false} sorting={{ columns: [], onSort: () => undefined }} />
+      );
+
+      await user.click(getMenuButton());
+
+      const menuItems = within(getMenu()).getAllByRole('button');
+      expect(menuItems.map(({ textContent }) => textContent)).toEqual([
+        'Sort Low-High',
+        'Sort High-Low',
+        'Move left',
+        'Move right',
+        'Reset width',
+      ]);
+      expect(menuItems[0]).toBeDisabled();
+      expect(menuItems[1]).toBeDisabled();
+    });
   });
 });
