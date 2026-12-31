@@ -12,7 +12,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { DataGridColumn } from './data_grid_column';
 import { getDataGridColumnSizing } from './data_grid_column';
-import type { DataGridColumnWidths } from './data_grid_column_sizing';
+import type { DataGridColumnResize, DataGridColumnWidths } from './data_grid_column_sizing';
 import {
   MINIMUM_RESIZED_COLUMN_WIDTH,
   resolveDataGridColumnWidths,
@@ -22,7 +22,13 @@ import {
 export const DATA_GRID_COLUMNS_PROPERTY = '--kbn-data-grid-columns';
 export const DATA_GRID_INLINE_SIZE_PROPERTY = '--kbn-data-grid-inline-size';
 
-const NO_OVERRIDES: DataGridColumnWidths = {};
+const NO_WIDTHS: DataGridColumnWidths = {};
+
+interface ResizedWidths {
+  /** The consumer's widths when the user resized these columns. */
+  readonly base: DataGridColumnWidths | undefined;
+  readonly widths: DataGridColumnWidths;
+}
 
 interface ResizeGesture {
   readonly columnId: string;
@@ -32,6 +38,13 @@ interface ResizeGesture {
   readonly direction: 1 | -1;
   width: number;
 }
+
+/** The width a drag gives its column with the pointer at `clientX`. */
+const getDraggedWidth = (
+  { startX, startWidth, direction }: ResizeGesture,
+  clientX: number
+): number =>
+  Math.max(Math.round(startWidth + (clientX - startX) * direction), MINIMUM_RESIZED_COLUMN_WIDTH);
 
 const applyColumnLayout = (element: HTMLElement, widths: readonly number[]): void => {
   element.style.setProperty(
@@ -46,6 +59,8 @@ const applyColumnLayout = (element: HTMLElement, widths: readonly number[]): voi
 
 interface UseDataGridColumnLayoutOptions<TRow extends object> {
   readonly columns: ReadonlyArray<DataGridColumn<TRow>>;
+  readonly columnWidths: DataGridColumnWidths | undefined;
+  readonly onColumnResize: ((resize: DataGridColumnResize) => void) | undefined;
   readonly gridRef: RefObject<HTMLDivElement>;
 }
 
@@ -68,10 +83,22 @@ export interface DataGridColumnResizeHandlers {
  */
 export const useDataGridColumnLayout = <TRow extends object>({
   columns,
+  columnWidths,
+  onColumnResize,
   gridRef,
 }: UseDataGridColumnLayoutOptions<TRow>) => {
-  // Widths committed by resizing, which take precedence over the columns' sizing.
-  const [overrides, setOverrides] = useState<DataGridColumnWidths>(NO_OVERRIDES);
+  const [resized, setResized] = useState<ResizedWidths>({
+    base: columnWidths,
+    widths: NO_WIDTHS,
+  });
+  // Dropped while rendering, so that no frame shows widths the consumer replaced.
+  if (resized.base !== columnWidths) {
+    setResized({ base: columnWidths, widths: NO_WIDTHS });
+  }
+  const overrides = useMemo(
+    () => ({ ...columnWidths, ...resized.widths }),
+    [columnWidths, resized.widths]
+  );
   const sizingEntries = useMemo(
     () => columns.map((column) => ({ id: column.id, sizing: getDataGridColumnSizing(column) })),
     [columns]
@@ -119,7 +146,6 @@ export const useDataGridColumnLayout = <TRow extends object>({
     applyLayout();
   }, [applyLayout]);
 
-  // Capture is also lost after a gesture ends normally, when there is nothing left to cancel.
   const cancelGesture = useCallback(
     ({ pointerId }: PointerEvent<HTMLElement>) => {
       if (gestureRef.current?.pointerId === pointerId) {
@@ -127,6 +153,37 @@ export const useDataGridColumnLayout = <TRow extends object>({
       }
     },
     [endGesture]
+  );
+
+  // Ends the gesture where the pointer was released, and commits a changed width.
+  const finishGesture = useCallback(
+    ({ pointerId, clientX }: PointerEvent<HTMLElement>) => {
+      const gesture = gestureRef.current;
+      if (gesture?.pointerId !== pointerId) {
+        return;
+      }
+      endGesture();
+      // A fast drag can be released at a new position before its last moves reach the page.
+      const width = getDraggedWidth(gesture, clientX);
+      if (width === gesture.startWidth) {
+        return;
+      }
+      setResized(({ base, widths }) => ({
+        base,
+        widths: { ...widths, [gesture.columnId]: width },
+      }));
+      onColumnResize?.({ columnId: gesture.columnId, width });
+    },
+    [endGesture, onColumnResize]
+  );
+
+  // Capture is normally lost after the release, with nothing left to end. Chrome can lose it first,
+  // when the button comes up during a move, and then sends the release to the element under the
+  // pointer. Lost while the button is still pressed, it interrupts the drag.
+  const loseCapture = useCallback(
+    (event: PointerEvent<HTMLElement>) =>
+      event.buttons === 0 ? finishGesture(event) : cancelGesture(event),
+    [cancelGesture, finishGesture]
   );
 
   const getResizeHandlers = useCallback(
@@ -159,27 +216,14 @@ export const useDataGridColumnLayout = <TRow extends object>({
         if (!gesture || gesture.pointerId !== event.pointerId) {
           return;
         }
-        gesture.width = Math.max(
-          Math.round(gesture.startWidth + (event.clientX - gesture.startX) * gesture.direction),
-          MINIMUM_RESIZED_COLUMN_WIDTH
-        );
+        gesture.width = getDraggedWidth(gesture, event.clientX);
         applyLayout();
       },
-      onPointerUp: (event) => {
-        const gesture = gestureRef.current;
-        if (!gesture || gesture.pointerId !== event.pointerId) {
-          return;
-        }
-        endGesture();
-        if (gesture.width === gesture.startWidth) {
-          return;
-        }
-        setOverrides({ ...inputsRef.current.overrides, [gesture.columnId]: gesture.width });
-      },
+      onPointerUp: finishGesture,
       onPointerCancel: cancelGesture,
-      onLostPointerCapture: cancelGesture,
+      onLostPointerCapture: loseCapture,
     }),
-    [applyLayout, cancelGesture, endGesture, gridRef]
+    [applyLayout, cancelGesture, endGesture, finishGesture, gridRef, loseCapture]
   );
 
   const isColumnResizable = useCallback(

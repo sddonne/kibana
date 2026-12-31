@@ -183,10 +183,10 @@ describe('DataGrid virtual rows', () => {
   describe('first entry', () => {
     const setupUser = () => userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
 
-    it('focuses the first cell of the first row that starts in view', async () => {
+    it('focuses the first cell of the first row that starts in view without a visible header', async () => {
       mockLayout({ viewportHeight: VIEWPORT_HEIGHT, rowHeight: ROW_HEIGHT });
       const user = setupUser();
-      const { before } = renderGridBetweenButtons();
+      const { before } = renderGridBetweenButtons({ appearance: { header: 'hidden' } });
       // Row 40 starts 7px above the viewport, so row 41 is the first to start in it.
       scrollGrid(40 * ROW_HEIGHT + 7);
 
@@ -196,11 +196,11 @@ describe('DataGrid virtual rows', () => {
       expect(screen.getByRole('gridcell', { name: 'field-41' })).toHaveFocus();
     });
 
-    it('focuses the row that spans the viewport when no row starts in it', async () => {
+    it('focuses the row that spans the viewport when no row starts in it without a visible header', async () => {
       // A row taller than the viewport, as a long value can make it.
       mockLayout({ viewportHeight: 20, rowHeight: ROW_HEIGHT });
       const user = setupUser();
-      const { before } = renderGridBetweenButtons();
+      const { before } = renderGridBetweenButtons({ appearance: { header: 'hidden' } });
       scrollGrid(40 * ROW_HEIGHT + 1);
 
       before.focus();
@@ -209,21 +209,27 @@ describe('DataGrid virtual rows', () => {
       expect(screen.getByRole('gridcell', { name: 'field-40' })).toHaveFocus();
     });
 
-    it('scrolls back to the first column, without moving the rows, when the grid is scrolled sideways', async () => {
-      mockLayout({ viewportHeight: VIEWPORT_HEIGHT, rowHeight: ROW_HEIGHT });
-      const user = setupUser();
-      const { before } = renderGridBetweenButtons();
-      scrollGrid(40 * ROW_HEIGHT);
-      const grid = screen.getByRole('grid');
-      grid.scrollLeft = 300;
+    it.each([
+      { header: 'underline', role: 'columnheader', name: 'Field' },
+      { header: 'hidden', role: 'gridcell', name: 'field-40' },
+    ] as const)(
+      'scrolls back to the first column, without moving the rows, when the grid is scrolled sideways, with a $header header',
+      async ({ header, role, name }) => {
+        mockLayout({ viewportHeight: VIEWPORT_HEIGHT, rowHeight: ROW_HEIGHT });
+        const user = setupUser();
+        const { before } = renderGridBetweenButtons({ appearance: { header } });
+        scrollGrid(40 * ROW_HEIGHT);
+        const grid = screen.getByRole('grid');
+        grid.scrollLeft = 300;
 
-      before.focus();
-      await user.tab();
+        before.focus();
+        await user.tab();
 
-      expect(screen.getByRole('gridcell', { name: 'field-40' })).toHaveFocus();
-      expect(grid.scrollLeft).toBe(0);
-      expect(grid.scrollTop).toBe(40 * ROW_HEIGHT);
-    });
+        expect(screen.getByRole(role, { name })).toHaveFocus();
+        expect(grid.scrollLeft).toBe(0);
+        expect(grid.scrollTop).toBe(40 * ROW_HEIGHT);
+      }
+    );
   });
 
   it('observes the size of its viewport once, for both its columns and its rows', () => {

@@ -14,7 +14,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { createMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source.mock';
 import { mockDataGridLayout } from '@kbn/discover-data-grid/mocks';
-import { buildDataTableRecord, getDocId } from '@kbn/discover-utils';
+import { buildDataTableRecord, getDocId, type RowControlColumn } from '@kbn/discover-utils';
+import { createDegradedDocsControl, createStacktraceControl } from '@kbn/discover-utils/components';
 import { buildDataViewMock, deepMockedFields } from '@kbn/discover-utils/src/__mocks__';
 import type { DataTableRecord } from '@kbn/discover-utils/types';
 import { StaticLookupFormat } from '@kbn/field-formats-plugin/common';
@@ -566,10 +567,16 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
     async (renderMode) => {
       const getTriggerCompatibleActions = jest.fn().mockResolvedValue([]);
       renderGrid(
-        { renderMode, visibleCellActions: 3, cellActionsTriggerId: 'myTrigger' },
+        {
+          renderMode,
+          visibleCellActions: 3,
+          cellActionsTriggerId: 'myTrigger',
+          rowAdditionalLeadingControls: [{ id: 'trace', render: () => <button>Trace</button> }],
+        },
         { getTriggerCompatibleActions }
       );
       const cell = await enterCell('Bergen');
+      expect(screen.queryByRole('button', { name: 'Trace' })).not.toBeInTheDocument();
       expect(screen.queryByRole('dialog', { name: 'Cell details' })).not.toBeInTheDocument();
       expect(cell.queryByRole('group', { name: 'Cell actions' })).not.toBeInTheDocument();
       expect(getTriggerCompatibleActions).not.toHaveBeenCalled();
@@ -680,5 +687,324 @@ describe('UnifiedDataTable with Discover Data Grid', () => {
     expect(await screen.findByText('Bergen')).toBeVisible();
     expect(screen.getByTestId('dscGridSelectDoc-bergen')).toBeChecked();
     expect(getSelectedDocNr()).toBe(1);
+  });
+
+  it('selects and deselects the rows of the current page from the selection header, by its checkbox or a single Enter or Space', async () => {
+    renderGrid({ ...paged, sort: [['bytes', 'desc']] });
+    const header = await screen.findByRole('columnheader', {
+      name: 'Select column Select all visible rows',
+    });
+    const getHeaderCheckbox = () => within(header).getByRole('checkbox');
+
+    await userEvent.click(getHeaderCheckbox());
+    expect(screen.getByRole('checkbox', { name: "Select document '1'" })).toBeChecked();
+    expect(getHeaderCheckbox()).toHaveAccessibleName('Deselect all visible rows');
+
+    await userEvent.click(screen.getByTestId('pagination-button-1'));
+    expect(getHeaderCheckbox()).not.toBeChecked();
+    const pageRowCheckbox = screen.getByRole('checkbox', { name: "Select document '2'" });
+    act(() => header.focus());
+
+    await userEvent.keyboard('{Enter}');
+    expect(pageRowCheckbox).toBeChecked();
+    expect(header).toHaveFocus();
+    expect(await screen.findByText('All visible rows selected.')).toBeVisible();
+
+    await userEvent.keyboard(' ');
+    expect(pageRowCheckbox).not.toBeChecked();
+    expect(header).toHaveFocus();
+    expect(await screen.findByText('All visible rows deselected.')).toBeVisible();
+  });
+
+  describe('profile row controls', () => {
+    it('renders the Logs controls after the expand button, in the Actions column widened for them, and passes them the row', async () => {
+      const record: DataTableRecord = {
+        ...rows[0],
+        raw: { _ignored: ['message'] },
+        flattened: { ...rows[0].flattened, 'error.stack_trace': 'Error' },
+      };
+      const onClick = jest.fn();
+      renderGrid({
+        rows: [record, rows[1]],
+        rowAdditionalLeadingControls: [
+          createDegradedDocsControl({ onClick }),
+          createStacktraceControl({ onClick }),
+        ],
+      });
+
+      await userEvent.click(await screen.findByTestId('docTableDegradedDocExist'));
+      await userEvent.click(screen.getByTestId('docTableStacktraceExist'));
+      expect(onClick.mock.calls).toEqual([[{ record, rowIndex: 0 }], [{ record, rowIndex: 0 }]]);
+      expect(screen.getByTestId('docTableStacktraceDoesNotExist')).toBeDisabled();
+      expect(screen.getAllByTestId('docTableExpandToggleColumn')).toHaveLength(2);
+      expect(screen.getByRole('columnheader', { name: /^Actions column/ })).toBeVisible();
+      // The expand button and both controls take 24px each.
+      expect(screen.getByRole('grid').style.getPropertyValue('--kbn-data-grid-columns')).toMatch(
+        /^24px 72px /
+      );
+    });
+
+    it('shows the available controls of the sorted page inline and the rest in a menu, also without the expand button', async () => {
+      const inline = jest.fn();
+      const overflow = jest.fn();
+      const controls: RowControlColumn[] = [
+        {
+          id: 'trace',
+          isAvailable: ({ record }) => record.id === 'tromso',
+          render: (Control) => <Control label="Trace" iconType="eye" onClick={inline} />,
+        },
+        {
+          id: 'quality',
+          render: (Control) => <Control label="Quality" iconType="warning" onClick={inline} />,
+        },
+        {
+          id: 'logs',
+          render: (Control) => <Control label="Logs" iconType="magnify" onClick={overflow} />,
+        },
+      ];
+      const { rerender } = renderGrid({
+        ...paged,
+        sort: [['bytes', 'desc']],
+        rowAdditionalLeadingControls: controls,
+      });
+      expect(await screen.findByRole('button', { name: 'Trace' })).toBeVisible();
+
+      await userEvent.click(screen.getByTestId('pagination-button-1'));
+      expect(screen.queryByRole('button', { name: 'Trace' })).not.toBeInTheDocument();
+      const actions = within(screen.getByTestId('unifiedDataTable_actionsColumnCell'));
+      expect(actions.getByRole('button', { name: 'View details for document 2' })).toBeVisible();
+      await userEvent.click(actions.getByRole('button', { name: 'Quality' }));
+      expect(inline).toHaveBeenCalledWith({ record: rows[0], rowIndex: 1 });
+      await userEvent.click(actions.getByRole('button', { name: 'Additional actions' }));
+      await userEvent.click(await screen.findByText('Logs'));
+      expect(overflow).toHaveBeenCalledWith({ record: rows[0], rowIndex: 1 });
+
+      rerender({ visibleRowLeadingControls: 3, controlColumnIds: [] });
+      expect(screen.queryByTestId('docTableExpandToggleColumn')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Additional actions' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Logs' })).toBeVisible();
+    });
+  });
+
+  describe('column widths', () => {
+    beforeAll(() => {
+      // JSDOM has no pointer capture, which keeps a drag's events on its handle in browsers.
+      Object.defineProperty(Element.prototype, 'setPointerCapture', {
+        configurable: true,
+        value: () => undefined,
+      });
+    });
+
+    afterAll(() => {
+      Reflect.deleteProperty(Element.prototype, 'setPointerCapture');
+    });
+
+    // Both control columns come first, at 24px each.
+    const getColumnWidths = () =>
+      screen.getByRole('grid').style.getPropertyValue('--kbn-data-grid-columns');
+
+    const dragColumnEdge = async (fieldName: string, distance: number) => {
+      const handle = screen
+        .getByRole('grid')
+        .querySelector<HTMLElement>(`[data-resize-handle="field:${fieldName}"]`);
+      if (!handle) {
+        throw new Error(`Expected a resize handle for field "${fieldName}".`);
+      }
+      await userEvent.pointer([
+        { keys: '[MouseLeft>]', target: handle, coords: { clientX: 0 } },
+        { target: handle, coords: { clientX: distance } },
+        { keys: '[/MouseLeft]', target: handle },
+      ]);
+    };
+
+    it('saves a resized width by field name and returns to the default on reset', async () => {
+      const onResize = jest.fn();
+      const { rerender } = renderGrid({
+        onResize,
+        settings: { columns: { bytes: { width: 120 } } },
+      });
+      await screen.findByRole('grid');
+      expect(getColumnWidths()).toBe('24px 24px 432px 120px');
+
+      await dragColumnEdge('name', 60);
+      expect(onResize.mock.calls).toEqual([[{ columnId: 'name', width: 492 }]]);
+
+      rerender({
+        onResize,
+        settings: { columns: { name: { width: 492 }, bytes: { width: 120 } } },
+      });
+      expect(getColumnWidths()).toBe('24px 24px 492px 120px');
+
+      // Discover saves a reset width as empty column settings.
+      rerender({ onResize, settings: { columns: { name: {}, bytes: { width: 120 } } } });
+      expect(getColumnWidths()).toBe('24px 24px 432px 120px');
+    });
+
+    it('starts the time column at its default width and a profile column at the profile width', async () => {
+      renderGrid({
+        dataView: dataViewMock,
+        dataSource: undefined,
+        showTimeCol: true,
+        columns: ['bytes', 'message'],
+        customGridColumnsConfiguration: {
+          bytes: ({ column }) => ({ ...column, initialWidth: column.initialWidth ?? 150 }),
+        },
+      });
+      await screen.findByRole('grid');
+
+      expect(getColumnWidths()).toBe('24px 24px 212px 150px 190px');
+    });
+  });
+
+  describe('header actions', () => {
+    const openHeaderMenu = async (columnName: string) => {
+      await userEvent.click(
+        await screen.findByRole('button', {
+          name: `${columnName}. Click to view column header actions.`,
+        })
+      );
+      return screen.getByRole('dialog', { name: `${columnName} column actions` });
+    };
+    const getItemLabels = (menu: HTMLElement) =>
+      within(menu)
+        .getAllByRole('button')
+        .map(({ textContent }) => textContent);
+
+    it("offers sorting and UDT's commands, and resets a saved width by field name", async () => {
+      const onResize = jest.fn();
+      renderGrid({
+        dataView: dataViewMock,
+        dataSource: undefined,
+        columns: ['bytes'],
+        onResize,
+        onFieldEdited: jest.fn(),
+        settings: { columns: { bytes: { width: 120 } } },
+      });
+
+      // The menu and Copy name use the display name, and Reset width the field name.
+      const menu = await openHeaderMenu('bytesDisplayName');
+      expect(getItemLabels(menu)).toEqual([
+        'Sort Low-High',
+        'Sort High-Low',
+        'Remove column',
+        'Move left',
+        'Move right',
+        'Reset width',
+        'Copy name',
+        'Copy column',
+        'Edit data view field',
+      ]);
+      await userEvent.click(within(menu).getByRole('button', { name: 'Reset width' }));
+
+      expect(onResize.mock.calls).toEqual([[{ columnId: 'bytes', width: undefined }]]);
+      await waitFor(() =>
+        expect(screen.getAllByRole('status').map(({ textContent }) => textContent)).toContain(
+          'bytesDisplayName width reset.'
+        )
+      );
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await userEvent.click(
+        within(await openHeaderMenu('bytesDisplayName')).getByRole('button', { name: 'Copy name' })
+      );
+      expect(copyToClipboard).toHaveBeenCalledWith('bytesDisplayName');
+    });
+
+    it('sorts by field name from a header, adding the column to the current sort, shows the sort, and disables sorting where UDT does', async () => {
+      const onSort = jest.fn();
+      const { rerender } = renderGrid({ sort: [['bytes', 'desc']], onSort });
+      expect(await screen.findByRole('columnheader', { name: 'bytes' })).toHaveAttribute(
+        'aria-sort',
+        'descending'
+      );
+
+      const menu = await openHeaderMenu('name');
+      await userEvent.click(within(menu).getByRole('button', { name: 'Sort A-Z' }));
+      expect(onSort.mock.calls).toEqual([
+        [
+          [
+            ['bytes', 'desc'],
+            ['name', 'asc'],
+          ],
+        ],
+      ]);
+
+      rerender({ isSortEnabled: false });
+      expect(
+        within(await openHeaderMenu('name')).getByRole('button', { name: 'Sort A-Z' })
+      ).toBeDisabled();
+    });
+
+    it('moves and removes a column by field name, keeping focus on its header, then on the nearest one', async () => {
+      const onSetColumns = jest.fn();
+      const { rerender } = renderGrid({ onSetColumns });
+
+      const menu = await openHeaderMenu('name');
+      expect(within(menu).getByRole('button', { name: 'Move left' })).toBeDisabled();
+      await userEvent.click(within(menu).getByRole('button', { name: 'Move right' }));
+      rerender({ onSetColumns, columns: ['bytes', 'name'] });
+      await waitFor(() => expect(screen.getByRole('columnheader', { name: 'name' })).toHaveFocus());
+
+      const movedMenu = await openHeaderMenu('name');
+      expect(within(movedMenu).getByRole('button', { name: 'Move right' })).toBeDisabled();
+      await userEvent.click(within(movedMenu).getByRole('button', { name: 'Remove column' }));
+      rerender({ onSetColumns, columns: ['bytes'] });
+      await waitFor(() =>
+        expect(screen.getByRole('columnheader', { name: 'bytes' })).toHaveFocus()
+      );
+
+      expect(onSetColumns.mock.calls).toEqual([
+        [['bytes', 'name'], true],
+        [['bytes'], true],
+      ]);
+    });
+
+    it('does not offer to remove the time column', async () => {
+      renderGrid({
+        dataView: dataViewMock,
+        dataSource: undefined,
+        showTimeCol: true,
+        columns: ['bytes'],
+      });
+
+      expect(getItemLabels(await openHeaderMenu('@timestamp'))).toEqual([
+        'Sort Old-New',
+        'Sort New-Old',
+        'Move left',
+        'Move right',
+        'Copy name',
+        'Copy column',
+      ]);
+    });
+
+    it("leaves out UDT's commands where a profile turns them off, on the Summary and in a table that is not interactive", async () => {
+      const { rerender } = renderGrid({
+        customGridColumnsConfiguration: {
+          name: ({ column }) => ({
+            ...column,
+            actions: { ...column.actions, showHide: false, showMoveRight: false },
+          }),
+          bytes: ({ column }) => ({ ...column, actions: false }),
+        },
+      });
+      expect(getItemLabels(await openHeaderMenu('name'))).toEqual([
+        'Sort A-Z',
+        'Sort Z-A',
+        'Move left',
+        'Copy name',
+        'Copy column',
+      ]);
+      // A profile that turns off a column's actions keeps its sorting.
+      expect(getItemLabels(await openHeaderMenu('bytes'))).toEqual([
+        'Sort Low-High',
+        'Sort High-Low',
+      ]);
+
+      rerender({ columns: [] });
+      // The Summary has no name to copy, and nothing to reset or edit here.
+      expect(getItemLabels(await openHeaderMenu('Summary'))).toEqual(['Copy column']);
+
+      rerender({ columns: [], renderMode: 'non-interactive' });
+      expect(screen.queryByTestId('discoverDataGridHeaderMenuButton')).toBeNull();
+    });
   });
 });

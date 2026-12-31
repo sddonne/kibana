@@ -1708,12 +1708,15 @@ const InternalUnifiedDataTable = React.forwardRef<
                 sourceRows={rows ?? displayedRows}
                 displayedRows={displayedRows}
                 visibleColumns={visibleColumns}
+                setVisibleColumns={columnsVisibility.setVisibleColumns}
+                isSummaryOnlyColumn={isSummaryOnlyColumn}
                 selectedColumns={columns}
                 shouldShowFieldHandler={shouldShowFieldHandler}
                 maxDocFieldsDisplayed={maxDocFieldsDisplayed}
                 jsonModeSettings={jsonModeSettings}
                 settings={settings}
                 services={services}
+                onResize={onResize}
                 cellActionsTriggerId={cellActionsTriggerId}
                 cellActionsMetadata={allCellActionsMetadata}
                 cellActionsHandling={cellActionsHandling}
@@ -1722,11 +1725,17 @@ const InternalUnifiedDataTable = React.forwardRef<
                 customGridColumnsConfiguration={customGridColumnsConfiguration}
                 headerRowHeightLines={headerRowHeightLines}
                 showColumnTokens={showColumnTokens}
-                sortedColumns={sortedColumns}
+                isSortEnabled={isSortEnabled}
+                sorting={sorting}
                 gridStyle={gridStyle}
                 rowLineHeight={rowHeightsOptions.lineHeight}
                 isCompressed={dataGridDensity === DataGridDensity.COMPACT}
                 isInteractive={isInteractive}
+                editField={editField}
+                rowAdditionalLeadingControls={
+                  isInteractive ? rowAdditionalLeadingControls : undefined
+                }
+                visibleRowLeadingControls={visibleRowLeadingControls}
                 showSelection={isInteractive && controlColumnIds.includes(SELECT_ROW)}
                 showExpand={
                   isInteractive && canSetExpandedDoc && controlColumnIds.includes(OPEN_DETAILS)

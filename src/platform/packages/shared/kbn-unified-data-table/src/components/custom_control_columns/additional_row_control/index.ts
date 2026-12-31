@@ -8,3 +8,4 @@
  */
 
 export { getAdditionalRowControlColumns } from './get_additional_row_control_columns';
+export type { RowControlSlot } from './get_additional_row_control_columns';

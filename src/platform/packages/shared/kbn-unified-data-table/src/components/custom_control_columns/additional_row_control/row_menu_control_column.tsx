@@ -8,7 +8,6 @@
  */
 
 import React, { Fragment, useCallback, useMemo, useState } from 'react';
-import type { EuiDataGridCellValueElementProps } from '@elastic/eui';
 import {
   EuiButtonIcon,
   EuiContextMenuItem,
@@ -18,7 +17,6 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { RowControlColumn, RowControlProps, RowControlRowProps } from '@kbn/discover-utils';
-import { useControlColumn } from '../../../hooks/use_control_column';
 
 /**
  * Menu button under which all other additional row controls would be placed
@@ -26,13 +24,15 @@ import { useControlColumn } from '../../../hooks/use_control_column';
 export const RowMenuControlCell = ({
   getAvailableControls,
   startIndex = 0,
-  ...props
-}: EuiDataGridCellValueElementProps & {
+  record,
+  rowIndex,
+  columnId,
+}: RowControlRowProps & {
+  columnId: string;
   getAvailableControls: (rowProps: RowControlRowProps) => RowControlColumn[];
   /** Index into the available controls list from which menu items start. */
   startIndex?: number;
 }) => {
-  const { record, rowIndex } = useControlColumn(props);
   const [isMoreActionsPopoverOpen, setIsMoreActionsPopoverOpen] = useState<boolean>(false);
 
   const buttonLabel = i18n.translate('unifiedDataTable.grid.additionalRowActions', {
@@ -49,9 +49,7 @@ export const RowMenuControlCell = ({
             icon={iconType}
             color={color}
             onClick={() => {
-              if (record) {
-                onClick?.({ record, rowIndex });
-              }
+              onClick?.({ record, rowIndex });
               setIsMoreActionsPopoverOpen(false);
             }}
           >
@@ -63,7 +61,6 @@ export const RowMenuControlCell = ({
   );
 
   const popoverMenuItems = useMemo(() => {
-    if (!record) return [];
     const rowProps = { record, rowIndex };
     const visibleColumns = getAvailableControls(rowProps).slice(startIndex);
     return visibleColumns.map((rowControlColumn) => {
@@ -78,15 +75,15 @@ export const RowMenuControlCell = ({
 
   return (
     <EuiPopover
-      id={`rowMenuActionsPopover_${props.rowIndex}`}
+      id={`rowMenuActionsPopover_${rowIndex}`}
       className="unifiedDataTable__rowControl"
       aria-label={buttonLabel}
       button={
         <EuiToolTip content={buttonLabel} disableScreenReaderOutput>
           <EuiButtonIcon
-            data-test-subj={`unifiedDataTable_additionalRowControl_${props.columnId}Menu`}
+            data-test-subj={`unifiedDataTable_additionalRowControl_${columnId}Menu`}
             iconSize="s"
-            iconType="boxesVertical"
+            iconType="ellipsis"
             color="text"
             aria-label={buttonLabel}
             onClick={() => {
@@ -109,7 +106,7 @@ export const getRowMenuControlColumn = (
   getAvailableControls: (rowProps: RowControlRowProps) => RowControlColumn[],
   startIndex?: number
 ) => {
-  return (props: EuiDataGridCellValueElementProps) => {
+  return (props: RowControlRowProps & { columnId: string }) => {
     return (
       <RowMenuControlCell
         {...props}

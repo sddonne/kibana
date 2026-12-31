@@ -11,33 +11,13 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { RowControlColumn } from '@kbn/discover-utils';
-import { RowControlCell } from './row_control_column';
-import { dataTableContextMock } from '../../../../__mocks__/table_context';
-import { UnifiedDataTableContext } from '../../../table_context';
+import { createAvailableControlsGetter, RowControlCell } from './row_control_column';
+import { dataTableContextRowsMock } from '../../../../__mocks__/table_context';
 
 describe('RowControlCell', () => {
-  const contextMock = {
-    ...dataTableContextMock,
-  };
-
-  const renderCell = (
-    rowControlColumn: RowControlColumn,
-    context: typeof contextMock = contextMock
-  ) =>
-    render(
-      <UnifiedDataTableContext.Provider value={context}>
-        <RowControlCell
-          rowControlColumn={rowControlColumn}
-          rowIndex={1}
-          setCellProps={jest.fn()}
-          columnId={rowControlColumn.id}
-          colIndex={0}
-          isDetails={false}
-          isExpandable={false}
-          isExpanded={false}
-        />
-      </UnifiedDataTableContext.Provider>
-    );
+  const record = dataTableContextRowsMock[1];
+  const renderCell = (rowControlColumn: RowControlColumn) =>
+    render(<RowControlCell rowControlColumn={rowControlColumn} rowIndex={1} record={record} />);
 
   it('should render the Control button', async () => {
     const mockClick = jest.fn();
@@ -52,7 +32,7 @@ describe('RowControlCell', () => {
 
     await userEvent.click(button);
 
-    expect(mockClick).toHaveBeenCalledWith({ record: contextMock.getRowByIndex(1), rowIndex: 1 });
+    expect(mockClick).toHaveBeenCalledWith({ record, rowIndex: 1 });
   });
 
   it('should wrap the Control button with a tooltip when tooltipContent is passed', async () => {
@@ -75,15 +55,18 @@ describe('RowControlCell', () => {
       expect(screen.getByText('Control tooltip text!')).toBeInTheDocument();
     });
   });
+});
 
-  it('should render nothing when the row has no record', () => {
-    const renderControl = jest.fn(() => <span>control</span>);
-    const { container } = renderCell(
-      { id: 'test_row_control', render: renderControl },
-      { ...contextMock, getRowByIndex: jest.fn(() => undefined) }
-    );
-
-    expect(container).toBeEmptyDOMElement();
-    expect(renderControl).not.toHaveBeenCalled();
+describe('createAvailableControlsGetter', () => {
+  it('rechecks action availability when a record moves to a different row', () => {
+    const record = dataTableContextRowsMock[0];
+    const action: RowControlColumn = {
+      id: 'first',
+      isAvailable: ({ rowIndex }) => rowIndex === 0,
+      render: () => <button>First row</button>,
+    };
+    const getAvailableControls = createAvailableControlsGetter([action]);
+    expect(getAvailableControls({ record, rowIndex: 0 })).toEqual([action]);
+    expect(getAvailableControls({ record, rowIndex: 1 })).toEqual([]);
   });
 });

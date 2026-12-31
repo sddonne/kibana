@@ -8,6 +8,7 @@
  */
 
 import { css } from '@emotion/react';
+import type { CSSObject } from '@emotion/react';
 import type { UseEuiTheme } from '@elastic/eui';
 import { euiFontSize, euiScreenReaderOnly, mathWithUnits } from '@elastic/eui';
 
@@ -50,6 +51,16 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
     lineHeight: euiFontSize(themeContext, 'm').lineHeight,
   };
 
+  const focusOutline: CSSObject = {
+    content: '""',
+    position: 'absolute',
+    zIndex: 3,
+    pointerEvents: 'none',
+    inset: 0,
+    border: `${euiTheme.border.width.thick} solid ${euiTheme.components.dataGridRowBorderActive}`,
+    borderRadius: cellOutlineBorderRadius,
+  };
+
   const cell = css({
     position: 'relative',
     boxSizing: 'border-box',
@@ -66,15 +77,7 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
     '&:focus-within': {
       [REVEAL_PROPERTY]: '1',
     },
-    '&:focus::after': {
-      content: '""',
-      position: 'absolute',
-      zIndex: 3,
-      pointerEvents: 'none',
-      inset: 0,
-      border: `${euiTheme.border.width.thick} solid ${euiTheme.components.dataGridRowBorderActive}`,
-      borderRadius: cellOutlineBorderRadius,
-    },
+    '&:focus::after': focusOutline,
     '&:hover:not(:focus)::after': {
       content: '""',
       position: 'absolute',
@@ -145,15 +148,20 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
     headerCell: css({
       position: 'relative',
       display: 'flex',
-      alignItems: 'center',
+      alignItems: 'flex-start',
       boxSizing: 'border-box',
       minInlineSize: 0,
-      minBlockSize: euiTheme.size.xl,
       padding: cellPadding,
       overflow: 'hidden',
       fontWeight: euiTheme.font.weight.bold,
       userSelect: 'none',
+      '&:focus': {
+        outline: 'none',
+      },
+      '&:focus::after': focusOutline,
     }),
+    // Focus is in the menu, which is portalled, so the header keeps its outline meanwhile.
+    headerCellMenuOpen: css({ '&::after': focusOutline }),
     headerContent: css({
       flex: '1 1 auto',
       minInlineSize: 0,
@@ -161,6 +169,10 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       textOverflow: 'ellipsis',
       whiteSpace: 'nowrap',
     }),
+    numberHeaderContent: css({ textAlign: 'end' }),
+    headerSortArrow: css({ flex: 'none', marginInlineStart: euiTheme.size.xs }),
+    controlHeaderCell: css({ justifyContent: 'center', paddingInline: 0 }),
+    controlHeaderContent: css({ display: 'flex', flex: 'none' }),
     // A pointer-only hit area at the inline end of a header cell, with a line that shows while it is
     // hovered or dragged.
     resizeHandle: css({
@@ -247,6 +259,7 @@ export const getDataGridStyles = (themeContext: UseEuiTheme) => {
       },
     }),
     cell,
+    numberCell: css(cell, { textAlign: 'end' }),
     // A control column is as wide as its controls need, so its cells center them without padding.
     // A control is centered in the height of one padded line at the top of the cell, so it lines up
     // with the row's first line and does not make a one-line row taller.

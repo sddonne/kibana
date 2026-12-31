@@ -14,6 +14,13 @@ import type { DataGridColumnSizing } from './data_grid_column';
 /** Committed column widths in CSS pixels, keyed by stable column ID. */
 export type DataGridColumnWidths = Readonly<Record<string, number>>;
 
+/** A column width the user committed. */
+export interface DataGridColumnResize {
+  readonly columnId: string;
+  /** Whole CSS pixels, at least 40. */
+  readonly width: number;
+}
+
 /** Narrowest width a column computes without a declared minimum, as EuiDataGrid does. */
 const DEFAULT_MINIMUM_COLUMN_WIDTH = 100;
 /** Narrowest width a column can be resized to, as in EuiDataGrid. */

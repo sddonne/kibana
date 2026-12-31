@@ -9,6 +9,7 @@
 
 import type { ReactNode } from 'react';
 import type { IconType } from '@elastic/eui';
+import { tabularCopyMarkers } from '@elastic/eui';
 
 import type { ResolvedDataGridColumnSizing } from './data_grid_column_sizing';
 import { resolveDataGridColumnSizing } from './data_grid_column_sizing';
@@ -65,6 +66,24 @@ export interface DataGridCellAction {
   readonly onExecute: () => void;
 }
 
+/** A command in a column header's menu. */
+export interface DataGridHeaderAction {
+  /** Unique among the column's header actions. Keeps focus on the item when its label changes. */
+  readonly id: string;
+  /** Plain text: the item's text and accessible name. */
+  readonly label: string;
+  readonly icon: IconType;
+  /** Shows the command but prevents it from running, as for Move left on the first column. */
+  readonly disabled?: boolean;
+  /** Plain text the grid announces politely after the command runs, for a result focus cannot convey. */
+  readonly announcement?: string;
+  readonly 'data-test-subj'?: string;
+  readonly onExecute: () => void;
+}
+
+/** The type of values a column holds. */
+export type DataGridValueType = 'text' | 'number' | 'date' | 'boolean';
+
 export interface DataGridColumnOptions<TRow extends object, TValue> {
   id: string;
   header: ReactNode;
@@ -88,17 +107,32 @@ export interface DataGridColumnOptions<TRow extends object, TValue> {
   visibleActions?: number;
   /** The content of a cell's details. A column without it has no Expand action. */
   renderDetails?: (context: DataGridCellRenderContext<TRow, TValue>) => ReactNode;
+  /** Whether a user can sort by the column when the grid has `sorting`. Defaults to true. */
+  sortable?: boolean;
+  /**
+   * The type of values the column holds, which names its sort directions and aligns numbers to the
+   * end. Defaults to 'text'.
+   */
+  valueType?: DataGridValueType;
+  /**
+   * Commands in the column header's menu, in display order, after the grid's sort commands. A
+   * header without any has no menu.
+   */
+  headerActions?: readonly DataGridHeaderAction[];
 }
 
 /**
  * A column of row-level controls, such as a pin button, for the grid's `leadingControlColumns`. It
- * has no value, copies nothing, has no actions or details, and keeps its width.
+ * has no value, copies nothing, has no actions, details or header menu, and keeps its width.
  */
 export interface DataGridControlColumn<TRow extends object> {
   readonly id: string;
   /** Plain text: the header's accessible name, rendered as visually hidden text. */
   readonly ariaLabel: string;
-  /** A decorative header, hidden from assistive technology. It must not contain focusable content. */
+  /**
+   * The header's content, which may be interactive, such as a checkbox that selects every row.
+   * Assistive technology reads it after `ariaLabel`, so hide decorative content from it.
+   */
   readonly header?: ReactNode;
   /** In CSS pixels. The column never grows, shrinks, or resizes. */
   readonly width: number;
@@ -109,6 +143,12 @@ export interface DataGridControlColumn<TRow extends object> {
    * announces the result, which focus cannot convey.
    */
   readonly onActivate?: (context: DataGridControlCellContext<TRow>) => string;
+  /**
+   * Activates the header, such as by selecting every row. Enter or Space on the focused header calls
+   * it and keeps focus on the header, and F2 still moves into the header's content. Returns plain
+   * text that announces the result, which focus cannot convey.
+   */
+  readonly onHeaderActivate?: () => string;
 }
 
 // A cell's context without its value, which the grid passes on its own.
@@ -132,6 +172,11 @@ interface InternalDataGridColumn<TRow extends object> {
   visibleActions?: number;
   renderDetails?: (context: InternalDataGridCellRenderContext<TRow>, value: unknown) => ReactNode;
   activate?: (context: InternalDataGridCellContext<TRow>) => string;
+  activateHeader?: () => string;
+  /** The type of a data column's values. A control column has none. */
+  valueType?: DataGridValueType;
+  sortable: boolean;
+  headerActions?: readonly DataGridHeaderAction[];
 }
 
 const internalColumnDefinition: unique symbol = Symbol('internalColumnDefinition');
@@ -159,6 +204,9 @@ const createDataGridColumn = <TRow extends object, TValue>({
   getActions,
   visibleActions,
   renderDetails,
+  sortable = true,
+  valueType = 'text',
+  headerActions,
 }: DataGridColumnOptions<TRow, TValue>): DataGridColumn<TRow> => {
   const withValue = <TContext extends InternalDataGridCellContext<TRow>>(
     context: TContext,
@@ -184,6 +232,9 @@ const createDataGridColumn = <TRow extends object, TValue>({
       visibleActions,
       renderDetails:
         renderDetails && ((context, value) => renderDetails(withValue(context, value))),
+      valueType,
+      sortable,
+      headerActions,
     },
   };
 };
@@ -200,6 +251,7 @@ export const createDataGridControlColumn = <TRow extends object>({
   width,
   renderCell,
   onActivate,
+  onHeaderActivate,
 }: DataGridControlColumn<TRow>): DataGridColumn<TRow> => {
   if (ariaLabel.trim().length === 0) {
     throw new Error(`Data grid control column "${id}" requires a non-empty accessible name.`);
@@ -222,6 +274,8 @@ export const createDataGridControlColumn = <TRow extends object>({
       getValue: () => undefined,
       renderCell,
       activate: onActivate,
+      activateHeader: onHeaderActivate,
+      sortable: false,
     },
   };
 };
@@ -247,6 +301,30 @@ export const isDataGridControlColumn = <TRow extends object>(
   column: DataGridColumn<TRow>
 ): boolean => column[internalColumnDefinition].isControl;
 
+/**
+ * The hidden markers around a cell or header that leave a control column out of copied text, and end
+ * any other with the tab or newline that separates it from the next.
+ */
+export const getDataGridCopyMarkers = <TRow extends object>(
+  column: DataGridColumn<TRow>,
+  columnIndex: number,
+  columnCount: number
+): { readonly start: ReactNode; readonly end: ReactNode } => {
+  if (isDataGridControlColumn(column)) {
+    return {
+      start: tabularCopyMarkers.hiddenNoCopyBoundary,
+      end: tabularCopyMarkers.hiddenNoCopyBoundary,
+    };
+  }
+  return {
+    start: null,
+    end:
+      columnIndex === columnCount - 1
+        ? tabularCopyMarkers.hiddenNewline
+        : tabularCopyMarkers.hiddenTab,
+  };
+};
+
 /** Whether the column's cells are row headers. */
 export const isDataGridRowHeaderColumn = <TRow extends object>(
   column: DataGridColumn<TRow>
@@ -257,6 +335,11 @@ export const getDataGridCellActivation = <TRow extends object>(
   column: DataGridColumn<TRow>
 ): ((context: InternalDataGridCellContext<TRow>) => string) | undefined =>
   column[internalColumnDefinition].activate;
+
+/** What Enter and Space do on the column's header, if anything, in place of entering it. */
+export const getDataGridHeaderActivation = <TRow extends object>(
+  column: DataGridColumn<TRow>
+): (() => string) | undefined => column[internalColumnDefinition].activateHeader;
 
 export const renderDataGridCell = <TRow extends object>(
   column: DataGridColumn<TRow>,
@@ -293,6 +376,27 @@ export const mayShowDataGridCellActions = <TRow extends object>(
   column: DataGridColumn<TRow>
 ): boolean =>
   column[internalColumnDefinition].getActions !== undefined || hasDataGridCellDetails(column);
+
+/** Plain text that names the column: its `ariaLabel`, else its text header, else its ID. */
+export const getDataGridColumnName = <TRow extends object>({
+  ariaLabel,
+  header,
+  id,
+}: DataGridColumn<TRow>): string => ariaLabel ?? (typeof header === 'string' ? header : id);
+
+/** The type of the column's values, if it is a data column. */
+export const getDataGridColumnValueType = <TRow extends object>(
+  column: DataGridColumn<TRow>
+): DataGridValueType | undefined => column[internalColumnDefinition].valueType;
+
+/** Whether users can sort by the column when the grid has `sorting`. */
+export const isDataGridColumnSortable = <TRow extends object>(
+  column: DataGridColumn<TRow>
+): boolean => column[internalColumnDefinition].sortable;
+
+export const getDataGridHeaderActions = <TRow extends object>(
+  column: DataGridColumn<TRow>
+): readonly DataGridHeaderAction[] => column[internalColumnDefinition].headerActions ?? [];
 
 export const renderDataGridCellDetails = <TRow extends object>(
   column: DataGridColumn<TRow>,

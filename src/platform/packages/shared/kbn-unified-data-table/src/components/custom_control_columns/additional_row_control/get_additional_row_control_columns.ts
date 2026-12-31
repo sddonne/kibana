@@ -7,20 +7,23 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { RowControlColumn } from '@kbn/discover-utils';
-import type { RenderCellValue } from '@elastic/eui';
+import type { RowControlColumn, RowControlRowProps } from '@kbn/discover-utils';
+import type { FC } from 'react';
 import { DEFAULT_CONTROL_COLUMN_WIDTH } from '../../../constants';
 import { createAvailableControlsGetter, getCompatibleSlotRenderers } from './row_control_column';
 import { getRowMenuControlColumn } from './row_menu_control_column';
 
 export const DEFAULT_VISIBLE_ROW_LEADING_CONTROLS = 2;
 
+/** Renders one inline row control, or the overflow menu, for a row. */
+export type RowControlSlot = FC<RowControlRowProps & { columnId: string }>;
+
 export const getAdditionalRowControlColumns = (
-  rowControlColumns: RowControlColumn[],
+  rowControlColumns: RowControlColumn[] = [],
   visibleRowLeadingControls: number = DEFAULT_VISIBLE_ROW_LEADING_CONTROLS
 ): {
   totalWidth: number;
-  columns: RenderCellValue[];
+  columns: RowControlSlot[];
 } => {
   // Minimum 2: at least one inline control plus the overflow menu slot.
   const totalVisible = Math.max(2, visibleRowLeadingControls);
@@ -28,7 +31,7 @@ export const getAdditionalRowControlColumns = (
 
   if (n === 0) return { columns: [], totalWidth: 0 };
 
-  // Shared cache: isAvailable is evaluated at most once per record across inline and menu.
+  // Inline slots and the overflow menu share the availability check for each row.
   const getAvailableControls = createAvailableControlsGetter(rowControlColumns);
 
   // Each inline slot picks the Kth available action per-row (after isAvailable filtering),

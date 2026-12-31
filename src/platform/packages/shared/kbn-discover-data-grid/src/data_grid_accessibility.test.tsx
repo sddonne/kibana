@@ -49,7 +49,6 @@ describe('DataGrid accessibility', () => {
     expect(headers[0].getAttribute('aria-colindex')).toBe('1');
     expect(headers[1].getAttribute('aria-label')).toBeNull();
     expect(headers[1].getAttribute('aria-colindex')).toBe('2');
-    expect(headers[0].hasAttribute('tabindex')).toBe(false);
 
     const allRows = screen.getAllByRole('row');
     expect(allRows.map((row) => row.getAttribute('aria-rowindex'))).toEqual(['1', '2', '3', '4']);
@@ -103,12 +102,13 @@ describe('DataGrid accessibility', () => {
     const user = userEvent.setup();
     const { container } = renderGrid();
 
-    const firstCell = screen.getByRole('gridcell', { name: 'Name 0' });
-    expect(getCompositeTabStops(container)).toHaveLength(1);
-    expect(firstCell.getAttribute('tabindex')).toBe('0');
+    // The first header holds the tab stop until focus first enters the grid.
+    expect(getCompositeTabStops(container)).toEqual([
+      screen.getByRole('columnheader', { name: 'Name' }),
+    ]);
     expect(screen.getByRole('grid').getAttribute('tabindex')).toBe('-1');
 
-    await user.click(firstCell);
+    await user.click(screen.getByRole('gridcell', { name: 'Name 0' }));
     await user.keyboard('{ArrowRight}');
     const secondCell = await expectFocus('0');
     expect(getCompositeTabStops(container)).toHaveLength(1);
@@ -123,8 +123,8 @@ describe('DataGrid accessibility', () => {
     outsideButton.remove();
   });
 
-  it('supports the empty grid as the initial composite tab stop', () => {
-    const { container } = renderGrid({ gridRows: [] });
+  it('supports the empty grid without a visible header as the initial composite tab stop', () => {
+    const { container } = renderGrid({ gridRows: [], appearance: { header: 'hidden' } });
     const grid = screen.getByRole('grid');
     expect(grid.getAttribute('tabindex')).toBe('0');
     expect(getCompositeTabStops(container)).toHaveLength(1);

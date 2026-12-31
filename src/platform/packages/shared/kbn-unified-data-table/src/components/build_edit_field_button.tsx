@@ -13,25 +13,36 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import React from 'react';
 import { getFieldCapabilities } from '../utils/get_field_capabilities';
 
+interface EditFieldOptions {
+  hasEditDataViewPermission: () => boolean;
+  dataView: DataView;
+  field: DataViewField;
+}
+
+/** Whether a column header offers to edit the column's field in its data view. */
+export const canEditDataViewField = ({
+  hasEditDataViewPermission,
+  dataView,
+  field,
+}: EditFieldOptions): boolean => {
+  if (field.name === '_source') {
+    return false;
+  }
+
+  const { canEdit: canEditField } = getFieldCapabilities(dataView, field);
+  const canEditDataView = hasEditDataViewPermission() || !dataView.isPersisted();
+  return canEditField && canEditDataView;
+};
+
 export const buildEditFieldButton = ({
   hasEditDataViewPermission,
   dataView,
   field,
   editField,
-}: {
-  hasEditDataViewPermission: () => boolean;
-  dataView: DataView;
-  field: DataViewField;
+}: EditFieldOptions & {
   editField: (fieldName: string) => void;
 }) => {
-  if (field.name === '_source') {
-    return null;
-  }
-
-  const { canEdit: canEditField } = getFieldCapabilities(dataView, field);
-  const canEditDataView = hasEditDataViewPermission() || !dataView.isPersisted();
-
-  if (!canEditField || !canEditDataView) {
+  if (!canEditDataViewField({ hasEditDataViewPermission, dataView, field })) {
     return null;
   }
 

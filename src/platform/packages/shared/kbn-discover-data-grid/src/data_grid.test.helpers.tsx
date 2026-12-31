@@ -292,8 +292,11 @@ export const renderGridBetweenButtons = (props: TestDataGridProps = {}) => {
   };
 };
 
-export const expectFocus = async (accessibleName: string): Promise<HTMLElement> => {
-  const cell = await screen.findByRole('gridcell', { name: accessibleName });
+export const expectFocus = async (
+  accessibleName: string,
+  role: 'gridcell' | 'columnheader' = 'gridcell'
+): Promise<HTMLElement> => {
+  const cell = await screen.findByRole(role, { name: accessibleName });
   await waitFor(() => expect(document.activeElement).toBe(cell));
   return cell;
 };

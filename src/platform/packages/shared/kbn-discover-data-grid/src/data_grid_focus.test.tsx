@@ -10,7 +10,9 @@
 import React, { createRef } from 'react';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { UserEvent } from '@testing-library/user-event';
 
+import type { DataGridAppearance } from './data_grid';
 import type { DataGridApi, DataGridCommandResult } from './data_grid_api';
 import { createDataGridColumnHelper } from './data_grid_column';
 import type { TestRow } from './data_grid.test.helpers';
@@ -59,6 +61,13 @@ const renderGridWithApi = (props: Omit<TestDataGridProps, 'apiRef'> = {}) => {
   return { ...renderResult, api, apiRef };
 };
 
+// Tabs into the grid, which goes to the first header the first time, and moves down to the first row.
+const enterFirstRow = async (user: UserEvent): Promise<void> => {
+  await user.tab();
+  await user.tab();
+  await user.keyboard('{ArrowDown}');
+};
+
 describe('DataGrid keyboard and logical focus', () => {
   beforeEach(resetDataGridTestState);
   afterEach(cleanupDataGridTestState);
@@ -89,11 +98,12 @@ describe('DataGrid keyboard and logical focus', () => {
   it('does not wrap navigation at grid boundaries', async () => {
     const user = userEvent.setup();
     const { api } = renderGridWithApi();
-    const firstCell = screen.getByRole('gridcell', { name: 'Name 0' });
-    await user.click(firstCell);
+    await user.click(screen.getByRole('gridcell', { name: 'Name 0' }));
 
+    await user.keyboard('{ArrowUp}');
+    const firstHeader = await expectFocus('Name', 'columnheader');
     await user.keyboard('{ArrowUp}{ArrowLeft}');
-    expect(document.activeElement).toBe(firstCell);
+    expect(document.activeElement).toBe(firstHeader);
 
     expect(await runFocusCommand(api, 'row-99', 'value')).toEqual({
       status: 'completed',
@@ -117,7 +127,8 @@ describe('DataGrid keyboard and logical focus', () => {
 
   it('does not let a delayed focus mount override a newer semantic scroll', async () => {
     virtualizerTestHarness.delayMounts();
-    const { api, container } = renderGridWithApi();
+    // Without a visible header, the first entry goes to the first row in view.
+    const { api, container } = renderGridWithApi({ appearance: { header: 'hidden' } });
 
     let pendingFocus: Promise<DataGridCommandResult> | undefined;
     act(() => {
@@ -391,7 +402,7 @@ describe('DataGrid keyboard and logical focus', () => {
 
   it.each([
     { key: '{ArrowDown}', start: 'Name 1', destination: 'Name 2' },
-    { key: '{ArrowUp}', start: 'Name 0', destination: 'Name 0' },
+    { key: '{ArrowUp}', start: 'Name 1', destination: 'Name 0' },
     { key: '{Home}', start: '1', destination: 'Name 1' },
     { key: '{End}', start: 'Name 1', destination: '1' },
     { key: '{Control>}{Home}{/Control}', start: '1', destination: 'Name 0' },
@@ -459,11 +470,25 @@ describe('DataGrid keyboard and logical focus', () => {
     await expectFocus('Name 2');
   });
 
-  it('uses a grid-owned tab stop and status when the focused grid becomes empty', async () => {
+  it('moves focus to the header and announces it when the focused grid loses its rows', async () => {
     const { rerender, container } = renderGrid();
-    focusElement(screen.getByRole('gridcell', { name: 'Name 0' }));
+    focusElement(screen.getByRole('gridcell', { name: '0' }));
 
     rerender(<TestDataGrid gridRows={[]} />);
+
+    await expectFocus('Value', 'columnheader');
+    expect(getCompositeTabStops(container)).toHaveLength(1);
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toContain('No rows remain in the grid.')
+    );
+  });
+
+  it('uses a grid-owned tab stop and status when the focused grid without a visible header becomes empty', async () => {
+    const appearance: DataGridAppearance = { header: 'hidden' };
+    const { rerender, container } = renderGrid({ appearance });
+    focusElement(screen.getByRole('gridcell', { name: 'Name 0' }));
+
+    rerender(<TestDataGrid gridRows={[]} appearance={appearance} />);
 
     const grid = screen.getByRole('grid', { name: 'Example data' });
     await waitFor(() => expect(document.activeElement).toBe(grid));
@@ -476,11 +501,12 @@ describe('DataGrid keyboard and logical focus', () => {
   });
 
   it('moves focus from a focused empty grid to the first cell when rows return', async () => {
-    const { container, rerender } = renderGrid({ gridRows: [] });
+    const appearance: DataGridAppearance = { header: 'hidden' };
+    const { container, rerender } = renderGrid({ gridRows: [], appearance });
     const grid = screen.getByRole('grid');
     focusElement(grid);
 
-    rerender(<TestDataGrid />);
+    rerender(<TestDataGrid appearance={appearance} />);
 
     await expectFocus('Name 0');
     expect(grid.getAttribute('tabindex')).toBe('-1');
@@ -516,13 +542,13 @@ describe('DataGrid keyboard and logical focus', () => {
       await user.tab();
       expect(before).toHaveFocus();
       await user.tab();
-      await expectFocus('Name 0');
+      await expectFocus('Name', 'columnheader');
 
       await user.keyboard('{ArrowDown}');
-      await expectFocus('Name 1');
+      await expectFocus('Name 0');
       await user.click(after);
       await user.tab({ shift: true });
-      await expectFocus('Name 1');
+      await expectFocus('Name 0');
     });
 
     it('hands Tab and Shift+Tab to the guards, so focus leaves the grid past links in cells', async () => {
@@ -530,8 +556,7 @@ describe('DataGrid keyboard and logical focus', () => {
       const { before, after } = renderGridBetweenButtons({ gridColumns: columnsWithLinks });
       expect(screen.getAllByRole('link')).toHaveLength(3);
 
-      await user.tab();
-      await user.tab();
+      await enterFirstRow(user);
       await expectFocus('Name 0');
       await user.tab();
       expect(after).toHaveFocus();
@@ -549,8 +574,7 @@ describe('DataGrid keyboard and logical focus', () => {
       const { before, after } = renderGridBetweenButtons({ gridColumns: columnsWithLinks });
       const linkCellName = 'Open row-0';
 
-      await user.tab();
-      await user.tab();
+      await enterFirstRow(user);
       await user.keyboard('{End}');
       const linkCell = await expectFocus(linkCellName);
       expect(screen.getByRole('link', { name: linkCellName })).toBeVisible();
@@ -576,8 +600,7 @@ describe('DataGrid keyboard and logical focus', () => {
         const apiRef = createRef<DataGridApi>();
         renderGridBetweenButtons({ apiRef });
 
-        await user.tab();
-        await user.tab();
+        await enterFirstRow(user);
         await user.keyboard('{ArrowDown}');
         await expectFocus('Name 1');
         await user.click(screen.getByRole('button', { name: startButtonName }));
@@ -603,8 +626,7 @@ describe('DataGrid keyboard and logical focus', () => {
         const apiRef = createRef<DataGridApi>();
         renderGridBetweenButtons({ gridColumns: columnsWithLinks, apiRef });
 
-        await user.tab();
-        await user.tab();
+        await enterFirstRow(user);
         const activeCell = await expectFocus('Name 0');
         await act(async () => {
           await apiRef.current?.scrollToCell({ rowId: 'row-50', columnId: 'name' });
@@ -619,9 +641,12 @@ describe('DataGrid keyboard and logical focus', () => {
       }
     );
 
-    it('uses the empty grid as the only tab stop between the guards', async () => {
+    it('uses the empty grid without a visible header as the only tab stop between the guards', async () => {
       const user = userEvent.setup();
-      const { before, after } = renderGridBetweenButtons({ gridRows: [] });
+      const { before, after } = renderGridBetweenButtons({
+        gridRows: [],
+        appearance: { header: 'hidden' },
+      });
       const grid = screen.getByRole('grid', { name: 'Example data' });
 
       await user.tab();
@@ -660,8 +685,7 @@ describe('DataGrid keyboard and logical focus', () => {
       const user = userEvent.setup();
       renderGridBetweenButtons({ gridColumns: columnsWithLinks });
 
-      await user.tab();
-      await user.tab();
+      await enterFirstRow(user);
       await user.keyboard('{End}');
       await expectFocus('Open row-0');
 
@@ -678,8 +702,7 @@ describe('DataGrid keyboard and logical focus', () => {
       const apiRef = createRef<DataGridApi>();
       renderGridBetweenButtons({ gridColumns: columnsWithLinks, apiRef });
 
-      await user.tab();
-      await user.tab();
+      await enterFirstRow(user);
       await user.keyboard('{End}{Enter}');
       const link = screen.getByRole('link', { name: 'Open row-0' });
       expect(link).toHaveFocus();
@@ -697,8 +720,7 @@ describe('DataGrid keyboard and logical focus', () => {
       const user = userEvent.setup();
       renderGridBetweenButtons({ gridColumns: columnsWithLinks });
 
-      await user.tab();
-      await user.tab();
+      await enterFirstRow(user);
       await user.keyboard('{Enter}');
 
       await expectFocus('Name 0');
@@ -710,8 +732,7 @@ describe('DataGrid keyboard and logical focus', () => {
       const firstLink = screen.getByRole('link', { name: 'First row-0' });
       const secondLink = screen.getByRole('link', { name: 'Second row-0' });
 
-      await user.tab();
-      await user.tab();
+      await enterFirstRow(user);
       await user.keyboard('{ArrowRight}');
       await expectFocus('First row-0 Second row-0');
       await user.keyboard('{Enter}');
@@ -744,8 +765,7 @@ describe('DataGrid keyboard and logical focus', () => {
       const firstButton = screen.getByRole('button', { name: 'First row-0' });
       const secondButton = screen.getByRole('button', { name: 'Second row-0' });
 
-      await user.tab();
-      await user.tab();
+      await enterFirstRow(user);
       await user.keyboard('{ArrowRight}');
       await user.keyboard('{Enter}');
       expect(container).toHaveFocus();
@@ -766,8 +786,7 @@ describe('DataGrid keyboard and logical focus', () => {
       const user = userEvent.setup();
       renderGridBetweenButtons({ gridColumns: columnsWithLinks });
 
-      await user.tab();
-      await user.tab();
+      await enterFirstRow(user);
       expect(await expectFocus('Name 0')).not.toHaveAccessibleDescription();
 
       await user.keyboard('{End}');
@@ -806,8 +825,7 @@ describe('DataGrid keyboard and logical focus', () => {
         )),
       });
 
-      await user.tab();
-      await user.tab();
+      await enterFirstRow(user);
       await user.keyboard('{End}{Enter}');
 
       expect(screen.getByText('More about row-0')).toHaveFocus();
@@ -824,8 +842,7 @@ describe('DataGrid keyboard and logical focus', () => {
         )),
       });
 
-      await user.tab();
-      await user.tab();
+      await enterFirstRow(user);
       await user.keyboard('{End}{Enter}');
 
       expect(screen.getByRole('button', { name: 'Inspect row-0' })).toHaveFocus();

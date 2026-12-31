@@ -16,6 +16,11 @@ export {
   type DataGridVirtualizationOptions,
 } from './src/data_grid';
 export { DATA_GRID_REVEAL } from './src/data_grid.styles';
+export {
+  type DataGridColumnResize,
+  type DataGridColumnWidths,
+} from './src/data_grid_column_sizing';
+export { type DataGridSortColumn, type DataGridSorting } from './src/data_grid_sorting';
 export { type DataGridScrollAnchor } from './src/use_data_grid_scroll_anchor';
 export {
   type DataGridApi,
@@ -34,4 +39,6 @@ export {
   type DataGridColumnOptions,
   type DataGridColumnSizing,
   type DataGridControlColumn,
+  type DataGridHeaderAction,
+  type DataGridValueType,
 } from './src/data_grid_column';

@@ -39,20 +39,31 @@ import { styles as toolbarStyles } from './custom_toolbar/render_custom_toolbar'
 import { CopyAsTextFormat } from '../utils/copy_value_to_clipboard';
 
 export const SelectButton = (props: EuiDataGridCellValueElementProps) => {
+  const { euiTheme } = useEuiTheme();
   const { record, rowIndex } = useControlColumn(props);
-  return <DocumentSelectionCheckbox id={record?.id} record={record} rowIndex={rowIndex} />;
+  return (
+    <DocumentSelectionCheckbox
+      id={record?.id}
+      record={record}
+      rowIndex={rowIndex}
+      css={css`
+        margin-left: ${euiTheme.size.xs}; /* fine tune horizontal alignment */
+      `}
+    />
+  );
 };
 
 export const DocumentSelectionCheckbox = ({
   id,
   record,
   rowIndex,
+  className,
 }: {
   id?: string;
   record?: DataTableRecord;
   rowIndex: number;
+  className?: string;
 }) => {
-  const { euiTheme } = useEuiTheme();
   const generatedId = useId();
   const { selectedDocsState } = useContext(UnifiedDataTableContext);
   const { isDocSelected, toggleDocSelection, toggleMultipleDocsSelection } = selectedDocsState;
@@ -79,20 +90,48 @@ export const DocumentSelectionCheckbox = ({
           toggleDocSelection(record.id);
         }
       }}
-      css={css`
-        margin-left: ${euiTheme.size.xs}; /* fine tune horizontal alignment */
-      `}
+      className={className}
     />
   );
 };
 
-export const getSelectAllButton = (rows: DataTableRecord[]) => () => {
+export const getSelectAllButton = (rows: DataTableRecord[]) => () => (
+  <>
+    <EuiScreenReaderOnly>
+      <span>
+        {i18n.translate('unifiedDataTable.selectColumnHeader', {
+          defaultMessage: 'Select column',
+        })}
+      </span>
+    </EuiScreenReaderOnly>
+    <SelectAllDocsOnPageCheckbox rows={rows} />
+  </>
+);
+
+/**
+ * Deselects the page's documents when any of them is selected, and otherwise selects them all.
+ * Returns whether it selected them.
+ */
+export const togglePageSelection = (
+  { getCountOfFilteredSelectedDocs, deselectSomeDocs, selectMoreDocs }: UseSelectedDocsState,
+  pageDocIds: string[]
+): boolean => {
+  if (getCountOfFilteredSelectedDocs(pageDocIds) > 0) {
+    deselectSomeDocs(pageDocIds);
+    return false;
+  }
+  selectMoreDocs(pageDocIds);
+  return true;
+};
+
+/** Selects every document on the current page, or deselects them when any is selected. */
+export const SelectAllDocsOnPageCheckbox = ({ rows }: { rows: DataTableRecord[] }) => {
   const { selectedDocsState, pageIndex, pageSize } = useContext(UnifiedDataTableContext);
-  const { getCountOfFilteredSelectedDocs, deselectSomeDocs, selectMoreDocs } = selectedDocsState;
+  const { getCountOfFilteredSelectedDocs } = selectedDocsState;
 
   const docIdsFromCurrentPage = useMemo(() => {
     return getDocIdsForCurrentPage(rows, pageIndex, pageSize);
-  }, [pageIndex, pageSize]);
+  }, [rows, pageIndex, pageSize]);
 
   const countOfSelectedDocs = useMemo(() => {
     return docIdsFromCurrentPage?.length
@@ -128,32 +167,15 @@ export const getSelectAllButton = (rows: DataTableRecord[]) => () => {
         });
 
   return (
-    <>
-      <EuiScreenReaderOnly>
-        <span>
-          {i18n.translate('unifiedDataTable.selectColumnHeader', {
-            defaultMessage: 'Select column',
-          })}
-        </span>
-      </EuiScreenReaderOnly>
-      <EuiCheckbox
-        data-test-subj="selectAllDocsOnPageToggle"
-        id="select-all-docs-on-page-toggle"
-        aria-label={title}
-        title={title}
-        indeterminate={isIndeterminateForCurrentPage}
-        checked={areDocsSelectedForCurrentPage}
-        onChange={(e) => {
-          const shouldClearSelection = isIndeterminateForCurrentPage || !e.target.checked;
-
-          if (shouldClearSelection) {
-            deselectSomeDocs(docIdsFromCurrentPage);
-          } else {
-            selectMoreDocs(docIdsFromCurrentPage);
-          }
-        }}
-      />
-    </>
+    <EuiCheckbox
+      data-test-subj="selectAllDocsOnPageToggle"
+      id="select-all-docs-on-page-toggle"
+      aria-label={title}
+      title={title}
+      indeterminate={isIndeterminateForCurrentPage}
+      checked={areDocsSelectedForCurrentPage}
+      onChange={() => togglePageSelection(selectedDocsState, docIdsFromCurrentPage)}
+    />
   );
 };
 
